@@ -17,12 +17,12 @@ PhonePe or BHIM pinned by package, and logs exactly what comes back.
 
 ### Test steps (use ₹1 amounts)
 
-1. Install the APK and open **UPI handoff test**. Allow the camera.
-2. **Merchant QR, PhonePe**: scan a shop's QR, enter ₹1, tap *Pay with PhonePe*,
+1. Install the APK and open **UPI Spend Tracker**. Tap the centre **Scan** button and allow the camera.
+2. **Merchant QR, PhonePe**: tap **Scan**, scan a shop's QR, enter ₹1, tap *Pay with PhonePe*,
    finish with your PIN. On return, answer *Did money actually leave your account?*
 3. Repeat step 2 with **BHIM**.
 4. **Personal UPI ID**: type a friend's or your own second UPI ID in
-   *Pay to UPI ID*, pay ₹1 via PhonePe, then via BHIM. Note any warning or
+   *Pay to UPI ID* on the home screen, pay ₹1 via PhonePe, then via BHIM. Note any warning or
    refusal the UPI app shows.
 5. **Cancel and failure**: start a payment and press back inside the UPI app
    without paying. Then try one with a wrong PIN.
@@ -31,7 +31,7 @@ PhonePe or BHIM pinned by package, and logs exactly what comes back.
    PhonePe's *Receive money* with an amount). The amount field must be locked.
 7. **Killed app**: start a payment, then swipe this app away from recents
    before returning. Reopen it: it must ask *Did the payment go through?*
-8. Tap the copy icon (top right) and paste the log into the project thread.
+8. Open **History** (bottom left), tap the copy icon and paste the log into the project thread.
 
 ## Layout
 

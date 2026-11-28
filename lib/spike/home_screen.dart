@@ -1,12 +1,11 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../upi/upi_uri.dart';
-import 'pay_screen.dart';
-import 'scan_screen.dart';
+import '../shell/pay_flow.dart';
 import 'test_log.dart';
 
-/// Handoff test build: scan, hand off to PhonePe/BHIM, log what comes back.
+/// Home (spec screen 1). For now only the typed UPI ID entry; the balance,
+/// budget bar and category totals come with v1.
 class SpikeHomeScreen extends StatefulWidget {
   const SpikeHomeScreen({super.key});
 
@@ -16,17 +15,11 @@ class SpikeHomeScreen extends StatefulWidget {
 
 class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
   final _vpa = TextEditingController();
-  List<TestEntry> _log = const [];
 
   @override
   void initState() {
     super.initState();
-    _refresh().then((_) => _checkPending());
-  }
-
-  Future<void> _refresh() async {
-    final log = await TestLog.load();
-    if (mounted) setState(() => _log = log);
+    _checkPending();
   }
 
   /// The app was closed while a UPI app was open: ask what happened.
@@ -58,26 +51,6 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
       ..userSaysPaid = paid;
     await TestLog.add(p);
     await TestLog.setPending(null);
-    await _refresh();
-  }
-
-  Future<void> _openPay(UpiPayRequest req, String kind) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PayScreen(request: req, source: kind),
-      ),
-    );
-    await _refresh();
-  }
-
-  Future<void> _scan() async {
-    final req = await Navigator.push<UpiPayRequest>(
-      context,
-      MaterialPageRoute(builder: (_) => const ScanScreen()),
-    );
-    if (req == null || !mounted) return;
-    await _openPay(req, req.isMerchant ? 'merchant QR' : 'personal QR');
   }
 
   Future<void> _typed() async {
@@ -89,71 +62,16 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
           .showSnackBar(SnackBar(content: Text(e.message)));
       return;
     }
-    await _openPay(req, 'typed UPI ID');
-  }
-
-  Future<void> _copy() async {
-    final text = _log.map((e) => e.toReport()).join('\n');
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Copied')));
-  }
-
-  Future<void> _clear() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Clear the test log?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Keep'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) {
-      await TestLog.clear();
-      await _refresh();
-    }
+    await openPay(context, req, 'typed UPI ID');
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('UPI handoff test'),
-        actions: [
-          IconButton(
-            onPressed: _log.isEmpty ? null : _copy,
-            icon: const Icon(Icons.copy),
-            tooltip: 'Copy log',
-          ),
-          IconButton(
-            onPressed: _log.isEmpty ? null : _clear,
-            icon: const Icon(Icons.delete_outline),
-            tooltip: 'Clear log',
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('UPI Spend Tracker')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          SizedBox(
-            height: 96,
-            child: FilledButton.icon(
-              onPressed: _scan,
-              icon: const Icon(Icons.qr_code_scanner, size: 36),
-              label: const Text('Scan UPI QR', style: TextStyle(fontSize: 20)),
-            ),
-          ),
-          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
@@ -176,36 +94,6 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 24),
-          Text('Test log (${_log.length})', style: t.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          for (final e in _log)
-            Card(
-              child: ListTile(
-                title: Text(
-                  '${e.app} · ₹${(e.amountPaise / 100).toStringAsFixed(2)} · ${e.payeeKind}',
-                ),
-                subtitle: Text(
-                  '${e.payee}\n${e.outcome ?? e.error ?? '-'}'
-                  '${e.userSaysPaid == null ? '' : ' · you said ${e.userSaysPaid! ? 'paid' : 'not paid'}'}',
-                ),
-                isThreeLine: true,
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (c) => AlertDialog(
-                    content: SingleChildScrollView(
-                      child: SelectableText(e.toReport()),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(c),
-                        child: const Text('Close'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );

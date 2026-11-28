@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// One handoff attempt, kept so Afsal can copy the results into the thread.
@@ -100,6 +101,9 @@ class TestLog {
   static const _key = 'spike_log_v1';
   static const _pendingKey = 'spike_pending_v1';
 
+  /// Bumped on every change so open screens can reload.
+  static final ValueNotifier<int> changes = ValueNotifier(0);
+
   static Future<List<TestEntry>> load() async {
     final p = await SharedPreferences.getInstance();
     final list = p.getStringList(_key) ?? const [];
@@ -115,11 +119,13 @@ class TestLog {
     final list = p.getStringList(_key) ?? <String>[];
     list.add(jsonEncode(e.toJson()));
     await p.setStringList(_key, list);
+    changes.value++;
   }
 
   static Future<void> clear() async {
     final p = await SharedPreferences.getInstance();
     await p.remove(_key);
+    changes.value++;
   }
 
   /// Written just before the UPI app opens, removed when a result is logged.

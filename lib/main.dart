@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'spike/home_screen.dart';
+import 'shell/app_shell.dart';
 
 void main() {
   runApp(const UpiSpendTrackerApp());
@@ -19,7 +19,7 @@ class UpiSpendTrackerApp extends StatelessWidget {
         colorSchemeSeed: const Color(0xFF2E7D32),
         brightness: Brightness.dark,
       ),
-      home: const SpikeHomeScreen(),
+      home: const AppShell(),
     );
   }
 }
