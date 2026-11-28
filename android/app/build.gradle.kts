@@ -54,8 +54,8 @@ android {
             // Signed with the upload key when key.properties exists, debug key otherwise.
             signingConfig = if (keystorePropertiesFile.exists())
                 signingConfigs.getByName("release") else signingConfigs.getByName("debug")
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false // R8 can strip ML Kit classes used by the scanner; revisit with keep rules
+            isShrinkResources = false
         }
     }
 }
