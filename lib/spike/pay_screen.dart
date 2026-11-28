@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../categories/category_picker.dart';
 import '../upi/upi_channel.dart';
 import '../upi/upi_response.dart';
 import '../upi/upi_uri.dart';
@@ -23,6 +24,7 @@ class _PayScreenState extends State<PayScreen> {
   );
   final _note = TextEditingController();
   late String _kind = widget.source;
+  String? _categoryId;
   Set<String> _installed = {};
   bool _busy = false;
 
@@ -58,6 +60,7 @@ class _PayScreenState extends State<PayScreen> {
       payeeKind: _kind,
       amountPaise: paise,
       amountLocked: widget.request.amountLocked,
+      categoryId: _categoryId,
       uri: uri,
     );
     await TestLog.setPending(entry);
@@ -145,6 +148,13 @@ class _PayScreenState extends State<PayScreen> {
             ),
           ),
           const SizedBox(height: 8),
+          Text('Category', style: t.textTheme.labelLarge),
+          const SizedBox(height: 8),
+          CategoryPicker(
+            selectedId: _categoryId,
+            onChanged: (id) => setState(() => _categoryId = id),
+          ),
+          const SizedBox(height: 16),
           Text('This payee is a', style: t.textTheme.labelLarge),
           const SizedBox(height: 4),
           SegmentedButton<String>(

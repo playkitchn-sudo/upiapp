@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../categories/category_store.dart';
 import '../upi/upi_response.dart';
 import 'test_log.dart';
 
@@ -21,6 +22,10 @@ class _ResultScreenState extends State<ResultScreen> {
     if (_saved) return;
     _saved = true;
     widget.entry.userSaysPaid = paid;
+    final cat = widget.entry.categoryId;
+    if (cat != null && paid == true) {
+      await CategoryStore.recordUse(cat);
+    }
     await TestLog.add(widget.entry);
     await TestLog.setPending(null);
     if (mounted) Navigator.pop(context);

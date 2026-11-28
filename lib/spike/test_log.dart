@@ -18,6 +18,7 @@ class TestEntry {
     this.extras = const {},
     this.error,
     this.userSaysPaid,
+    this.categoryId,
   });
 
   final DateTime at;
@@ -37,6 +38,9 @@ class TestEntry {
 
   /// What the person said actually happened, when asked.
   bool? userSaysPaid;
+
+  /// Expense category picked before paying, if any.
+  final String? categoryId;
 
   Map<String, dynamic> toJson() => {
     'at': at.toIso8601String(),
@@ -68,6 +72,7 @@ class TestEntry {
     extras: Map<String, String>.from((j['extras'] as Map?) ?? const {}),
     error: j['error'] as String?,
     userSaysPaid: j['userSaysPaid'] as bool?,
+    categoryId: j['categoryId'] as String?,
   );
 
   String toReport() {
@@ -76,6 +81,7 @@ class TestEntry {
       ..writeln(
         '  amount ₹${(amountPaise / 100).toStringAsFixed(2)}${amountLocked ? ' (locked by QR)' : ''}',
       )
+      ..writeln('  category: ${categoryId ?? '-'}')
       ..writeln(
         '  result code: ${resultCode ?? '-'}  outcome: ${outcome ?? '-'}',
       );
