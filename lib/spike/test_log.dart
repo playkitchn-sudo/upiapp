@@ -39,46 +39,52 @@ class TestEntry {
   bool? userSaysPaid;
 
   Map<String, dynamic> toJson() => {
-        'at': at.toIso8601String(),
-        'app': app,
-        'payee': payee,
-        'payeeKind': payeeKind,
-        'amountPaise': amountPaise,
-        'amountLocked': amountLocked,
-        'uri': uri,
-        'resultCode': resultCode,
-        'outcome': outcome,
-        'raw': raw,
-        'extras': extras,
-        'error': error,
-        'userSaysPaid': userSaysPaid,
-      };
+    'at': at.toIso8601String(),
+    'app': app,
+    'payee': payee,
+    'payeeKind': payeeKind,
+    'amountPaise': amountPaise,
+    'amountLocked': amountLocked,
+    'uri': uri,
+    'resultCode': resultCode,
+    'outcome': outcome,
+    'raw': raw,
+    'extras': extras,
+    'error': error,
+    'userSaysPaid': userSaysPaid,
+  };
 
   static TestEntry fromJson(Map<String, dynamic> j) => TestEntry(
-        at: DateTime.parse(j['at'] as String),
-        app: j['app'] as String,
-        payee: j['payee'] as String,
-        payeeKind: j['payeeKind'] as String,
-        amountPaise: j['amountPaise'] as int,
-        amountLocked: j['amountLocked'] as bool,
-        uri: j['uri'] as String,
-        resultCode: j['resultCode'] as int?,
-        outcome: j['outcome'] as String?,
-        raw: j['raw'] as String?,
-        extras: Map<String, String>.from((j['extras'] as Map?) ?? const {}),
-        error: j['error'] as String?,
-        userSaysPaid: j['userSaysPaid'] as bool?,
-      );
+    at: DateTime.parse(j['at'] as String),
+    app: j['app'] as String,
+    payee: j['payee'] as String,
+    payeeKind: j['payeeKind'] as String,
+    amountPaise: j['amountPaise'] as int,
+    amountLocked: j['amountLocked'] as bool,
+    uri: j['uri'] as String,
+    resultCode: j['resultCode'] as int?,
+    outcome: j['outcome'] as String?,
+    raw: j['raw'] as String?,
+    extras: Map<String, String>.from((j['extras'] as Map?) ?? const {}),
+    error: j['error'] as String?,
+    userSaysPaid: j['userSaysPaid'] as bool?,
+  );
 
   String toReport() {
     final b = StringBuffer()
       ..writeln('[${at.toLocal()}] ${app.toUpperCase()} → $payeeKind ($payee)')
-      ..writeln('  amount ₹${(amountPaise / 100).toStringAsFixed(2)}${amountLocked ? ' (locked by QR)' : ''}')
-      ..writeln('  result code: ${resultCode ?? '-'}  outcome: ${outcome ?? '-'}');
+      ..writeln(
+        '  amount ₹${(amountPaise / 100).toStringAsFixed(2)}${amountLocked ? ' (locked by QR)' : ''}',
+      )
+      ..writeln(
+        '  result code: ${resultCode ?? '-'}  outcome: ${outcome ?? '-'}',
+      );
     if (error != null) b.writeln('  error: $error');
     if (raw != null) b.writeln('  response: $raw');
     if (extras.isNotEmpty) b.writeln('  extras: $extras');
-    if (userSaysPaid != null) b.writeln('  money actually left: ${userSaysPaid! ? 'yes' : 'no'}');
+    if (userSaysPaid != null) {
+      b.writeln('  money actually left: ${userSaysPaid! ? 'yes' : 'no'}');
+    }
     b.writeln('  sent: $uri');
     return b.toString();
   }
@@ -124,6 +130,8 @@ class TestLog {
   static Future<TestEntry?> pending() async {
     final p = await SharedPreferences.getInstance();
     final s = p.getString(_pendingKey);
-    return s == null ? null : TestEntry.fromJson(jsonDecode(s) as Map<String, dynamic>);
+    return s == null
+        ? null
+        : TestEntry.fromJson(jsonDecode(s) as Map<String, dynamic>);
   }
 }

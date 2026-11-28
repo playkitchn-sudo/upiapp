@@ -6,13 +6,37 @@
 library;
 
 /// Parameters we keep from a scanned code, in the order we write them out.
+/// Every code, signed or not, goes through the same parse and rebuild; `sign`
+/// only stops us adding our own note. `url`/`refUrl` are dropped since they can
+/// point the UPI app at an arbitrary link.
 const List<String> kAllowedParams = [
-  'pa', 'pn', 'mc', 'tid', 'tr', 'tn', 'am', 'mam', 'cu', 'url', 'mode',
-  'purpose', 'orgid', 'sign', 'mid', 'msid', 'mtid', 'refUrl', 'qrMedium',
-  'invoiceNo', 'invoiceDate', 'gstBrkUp', 'gstIn', 'category',
+  'pa',
+  'pn',
+  'mc',
+  'tid',
+  'tr',
+  'tn',
+  'am',
+  'mam',
+  'cu',
+  'mode',
+  'purpose',
+  'orgid',
+  'sign',
+  'mid',
+  'msid',
+  'mtid',
+  'qrMedium',
+  'invoiceNo',
+  'invoiceDate',
+  'gstBrkUp',
+  'gstIn',
+  'category',
 ];
 
-final RegExp _vpa = RegExp(r'^[A-Za-z0-9._\-]{1,256}@[A-Za-z][A-Za-z0-9.\-]{1,63}$');
+final RegExp _vpa = RegExp(
+  r'^[A-Za-z0-9._\-]{1,256}@[A-Za-z][A-Za-z0-9.\-]{1,63}$',
+);
 final RegExp _amount = RegExp(r'^\d{1,7}(\.\d{1,2})?$');
 
 /// Percent-encodes a value but leaves '@' readable, as UPI apps expect in VPAs.
@@ -100,7 +124,9 @@ class UpiPayRequest {
       );
       if (canonical.isEmpty) continue; // unknown parameter: dropped
       if (seen.containsKey(canonical)) {
-        throw UpiParseException('This UPI code repeats "$canonical", so it is not safe to use.');
+        throw UpiParseException(
+          'This UPI code repeats "$canonical", so it is not safe to use.',
+        );
       }
       seen[canonical] = value;
     }
@@ -158,7 +184,9 @@ class UpiPayRequest {
     if (isSigned) {
       if (this.note != null) values['tn'] = this.note!;
     } else if (userNote != null && userNote.isNotEmpty) {
-      values['tn'] = userNote.length > 50 ? userNote.substring(0, 50) : userNote;
+      values['tn'] = userNote.length > 50
+          ? userNote.substring(0, 50)
+          : userNote;
     } else if (this.note != null) {
       values['tn'] = this.note!;
     }

@@ -11,7 +11,17 @@ void main() {
       expect(rupeesToPaise(' 250.00 '), 25000);
     });
     test('rejects junk', () {
-      for (final s in ['', '0', '0.00', '-5', '1e3', '1.234', '1,000', 'abc', '12345678']) {
+      for (final s in [
+        '',
+        '0',
+        '0.00',
+        '-5',
+        '1e3',
+        '1.234',
+        '1,000',
+        'abc',
+        '12345678',
+      ]) {
         expect(rupeesToPaise(s), isNull, reason: s);
       }
     });
@@ -20,7 +30,8 @@ void main() {
   group('parse', () {
     test('merchant QR with amount', () {
       final r = UpiPayRequest.parse(
-          'upi://pay?pa=shop.123@okaxis&pn=Ravi%20Stores&mc=5411&tr=ABC123&am=49.50&cu=INR');
+        'upi://pay?pa=shop.123@okaxis&pn=Ravi%20Stores&mc=5411&tr=ABC123&am=49.50&cu=INR',
+      );
       expect(r.payeeVpa, 'shop.123@okaxis');
       expect(r.payeeName, 'Ravi Stores');
       expect(r.amountPaise, 4950);
@@ -35,19 +46,38 @@ void main() {
       expect(r.isMerchant, isFalse);
     });
     test('rejects non-UPI codes', () {
-      expect(() => UpiPayRequest.parse('https://example.com'), throwsA(isA<UpiParseException>()));
-      expect(() => UpiPayRequest.parse('upi://mandate?pa=a@b'), throwsA(isA<UpiParseException>()));
+      expect(
+        () => UpiPayRequest.parse('https://example.com'),
+        throwsA(isA<UpiParseException>()),
+      );
+      expect(
+        () => UpiPayRequest.parse('upi://mandate?pa=a@b'),
+        throwsA(isA<UpiParseException>()),
+      );
     });
     test('rejects duplicate params', () {
-      expect(() => UpiPayRequest.parse('upi://pay?pa=a@ybl&pa=evil@ybl'),
-          throwsA(isA<UpiParseException>()));
-      expect(() => UpiPayRequest.parse('upi://pay?pa=a@ybl&am=1&AM=1000'),
-          throwsA(isA<UpiParseException>()));
+      expect(
+        () => UpiPayRequest.parse('upi://pay?pa=a@ybl&pa=evil@ybl'),
+        throwsA(isA<UpiParseException>()),
+      );
+      expect(
+        () => UpiPayRequest.parse('upi://pay?pa=a@ybl&am=1&AM=1000'),
+        throwsA(isA<UpiParseException>()),
+      );
     });
     test('rejects bad vpa, amount, currency', () {
-      expect(() => UpiPayRequest.parse('upi://pay?pn=x'), throwsA(isA<UpiParseException>()));
-      expect(() => UpiPayRequest.parse('upi://pay?pa=a@ybl&am=-1'), throwsA(isA<UpiParseException>()));
-      expect(() => UpiPayRequest.parse('upi://pay?pa=a@ybl&cu=USD'), throwsA(isA<UpiParseException>()));
+      expect(
+        () => UpiPayRequest.parse('upi://pay?pn=x'),
+        throwsA(isA<UpiParseException>()),
+      );
+      expect(
+        () => UpiPayRequest.parse('upi://pay?pa=a@ybl&am=-1'),
+        throwsA(isA<UpiParseException>()),
+      );
+      expect(
+        () => UpiPayRequest.parse('upi://pay?pa=a@ybl&cu=USD'),
+        throwsA(isA<UpiParseException>()),
+      );
     });
     test('drops unknown params', () {
       final r = UpiPayRequest.parse('upi://pay?pa=a@ybl&evil=1');
@@ -69,7 +99,9 @@ void main() {
       expect(r.buildUri(amountPaise: 1), contains('am=20.00'));
     });
     test('signed codes keep their own note', () {
-      final r = UpiPayRequest.parse('upi://pay?pa=a@ybl&tn=Order%201&sign=XYZ&am=5');
+      final r = UpiPayRequest.parse(
+        'upi://pay?pa=a@ybl&tn=Order%201&sign=XYZ&am=5',
+      );
       final uri = r.buildUri(note: 'mine');
       expect(uri, contains('tn=Order%201'));
       expect(uri, contains('sign=XYZ'));
@@ -77,8 +109,39 @@ void main() {
     });
     test('always INR and needs an amount', () {
       final r = UpiPayRequest.manual('x@okicici');
-      expect(r.buildUri(amountPaise: 150), 'upi://pay?pa=x@okicici&am=1.50&cu=INR');
+      expect(
+        r.buildUri(amountPaise: 150),
+        'upi://pay?pa=x@okicici&am=1.50&cu=INR',
+      );
       expect(() => r.buildUri(), throwsArgumentError);
+    });
+  });
+
+  group('signed codes get no special trust (QA S27)', () {
+    test('fake sign plus duplicate pa is rejected', () {
+      expect(
+        () => UpiPayRequest.parse('upi://pay?pa=a@ybl&sign=x&pa=evil@ybl&am=1'),
+        throwsA(isA<UpiParseException>()),
+      );
+    });
+    test('fake sign cannot bring non-INR, collect or links', () {
+      expect(
+        () => UpiPayRequest.parse('upi://pay?pa=a@ybl&sign=x&cu=USD'),
+        throwsA(isA<UpiParseException>()),
+      );
+      expect(
+        () => UpiPayRequest.parse('upi://collect?pa=a@ybl&sign=x'),
+        throwsA(isA<UpiParseException>()),
+      );
+      final r = UpiPayRequest.parse(
+        'upi://pay?pa=a@ybl&sign=x&url=https://evil.example&am=5',
+      );
+      final uri = r.buildUri();
+      expect(uri, isNot(contains('url=')));
+      expect(r.amountLocked, isTrue);
+      final back = UpiPayRequest.parse(uri);
+      expect(back.payeeVpa, r.payeeVpa);
+      expect(back.amountPaise, 500);
     });
   });
 
@@ -92,17 +155,26 @@ void main() {
       expect(r.responseCode, '00');
     });
     test('separate extras failure', () {
-      final r = UpiResponse.interpret(-1, {'Status': 'FAILURE', 'txnId': 'null'});
+      final r = UpiResponse.interpret(-1, {
+        'Status': 'FAILURE',
+        'txnId': 'null',
+      });
       expect(r.outcome, UpiOutcome.failure);
       expect(r.txnId, isNull);
     });
     test('submitted is pending', () {
-      expect(UpiResponse.interpret(-1, {'response': 'Status=SUBMITTED'}).outcome, UpiOutcome.pending);
+      expect(
+        UpiResponse.interpret(-1, {'response': 'Status=SUBMITTED'}).outcome,
+        UpiOutcome.pending,
+      );
     });
     test('nothing returned', () {
       expect(UpiResponse.interpret(0, null).outcome, UpiOutcome.cancelled);
       expect(UpiResponse.interpret(-1, null).outcome, UpiOutcome.unclear);
-      expect(UpiResponse.interpret(0, {'response': 'garbage'}).outcome, UpiOutcome.unclear);
+      expect(
+        UpiResponse.interpret(0, {'response': 'garbage'}).outcome,
+        UpiOutcome.unclear,
+      );
     });
   });
 }

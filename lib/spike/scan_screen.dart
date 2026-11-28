@@ -12,7 +12,9 @@ class ScanScreen extends StatefulWidget {
 }
 
 class _ScanScreenState extends State<ScanScreen> {
-  final _controller = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+  final _controller = MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+  );
   bool _done = false;
   String? _lastBad;
 
@@ -52,7 +54,11 @@ class _ScanScreenState extends State<ScanScreen> {
             valueListenable: _controller,
             builder: (context, state, _) => IconButton(
               tooltip: 'Torch',
-              icon: Icon(state.torchState == TorchState.on ? Icons.flash_on : Icons.flash_off),
+              icon: Icon(
+                state.torchState == TorchState.on
+                    ? Icons.flash_on
+                    : Icons.flash_off,
+              ),
               onPressed: () => _controller.toggleTorch(),
             ),
           ),

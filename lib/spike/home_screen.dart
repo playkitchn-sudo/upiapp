@@ -43,8 +43,14 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
           '₹${(p.amountPaise / 100).toStringAsFixed(2)} to ${p.payee}.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('No')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yes')),
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('No'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Yes'),
+          ),
         ],
       ),
     );
@@ -59,7 +65,9 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
   Future<void> _openPay(UpiPayRequest req, String kind) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => PayScreen(request: req, source: kind)),
+      MaterialPageRoute(
+        builder: (_) => PayScreen(request: req, source: kind),
+      ),
     );
     await _refresh();
   }
@@ -78,7 +86,8 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
     try {
       req = UpiPayRequest.manual(_vpa.text);
     } on UpiParseException catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
       return;
     }
     await _openPay(req, 'typed UPI ID');
@@ -89,7 +98,9 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Test log copied. Paste it in the project thread.')),
+      const SnackBar(
+        content: Text('Test log copied. Paste it in the project thread.'),
+      ),
     );
   }
 
@@ -99,8 +110,14 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
       builder: (c) => AlertDialog(
         title: const Text('Clear the test log?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep')),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Clear')),
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Keep'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Clear'),
+          ),
         ],
       ),
     );
@@ -117,8 +134,16 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
       appBar: AppBar(
         title: const Text('UPI handoff test'),
         actions: [
-          IconButton(onPressed: _log.isEmpty ? null : _copy, icon: const Icon(Icons.copy), tooltip: 'Copy log'),
-          IconButton(onPressed: _log.isEmpty ? null : _clear, icon: const Icon(Icons.delete_outline), tooltip: 'Clear log'),
+          IconButton(
+            onPressed: _log.isEmpty ? null : _copy,
+            icon: const Icon(Icons.copy),
+            tooltip: 'Copy log',
+          ),
+          IconButton(
+            onPressed: _log.isEmpty ? null : _clear,
+            icon: const Icon(Icons.delete_outline),
+            tooltip: 'Clear log',
+          ),
         ],
       ),
       body: ListView(
@@ -149,7 +174,10 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filledTonal(onPressed: _typed, icon: const Icon(Icons.arrow_forward)),
+              IconButton.filledTonal(
+                onPressed: _typed,
+                icon: const Icon(Icons.arrow_forward),
+              ),
             ],
           ),
           const SizedBox(height: 24),
@@ -160,7 +188,9 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
           for (final e in _log)
             Card(
               child: ListTile(
-                title: Text('${e.app} · ₹${(e.amountPaise / 100).toStringAsFixed(2)} · ${e.payeeKind}'),
+                title: Text(
+                  '${e.app} · ₹${(e.amountPaise / 100).toStringAsFixed(2)} · ${e.payeeKind}',
+                ),
                 subtitle: Text(
                   '${e.payee}\n${e.outcome ?? e.error ?? '-'}'
                   '${e.userSaysPaid == null ? '' : ' · you said ${e.userSaysPaid! ? 'paid' : 'not paid'}'}',
@@ -169,8 +199,15 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
                 onTap: () => showDialog<void>(
                   context: context,
                   builder: (c) => AlertDialog(
-                    content: SingleChildScrollView(child: SelectableText(e.toReport())),
-                    actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
+                    content: SingleChildScrollView(
+                      child: SelectableText(e.toReport()),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(c),
+                        child: const Text('Close'),
+                      ),
+                    ],
                   ),
                 ),
               ),

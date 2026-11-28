@@ -17,7 +17,9 @@ class PayScreen extends StatefulWidget {
 
 class _PayScreenState extends State<PayScreen> {
   late final TextEditingController _amount = TextEditingController(
-    text: widget.request.amountPaise == null ? '' : paiseToRupeeString(widget.request.amountPaise!),
+    text: widget.request.amountPaise == null
+        ? ''
+        : paiseToRupeeString(widget.request.amountPaise!),
   );
   final _note = TextEditingController();
   late String _kind = widget.source;
@@ -27,16 +29,22 @@ class _PayScreenState extends State<PayScreen> {
   @override
   void initState() {
     super.initState();
-    UpiChannel.installedApps().then((apps) {
-      if (mounted) setState(() => _installed = apps.map((a) => a.package).toSet());
-    }).catchError((_) {});
+    UpiChannel.installedApps()
+        .then((apps) {
+          if (mounted) {
+            setState(() => _installed = apps.map((a) => a.package).toSet());
+          }
+        })
+        .catchError((_) {});
   }
 
   Future<void> _pay(UpiApp? app) async {
     if (_busy) return; // no double-tap
     final paise = widget.request.amountPaise ?? rupeesToPaise(_amount.text);
     if (paise == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter an amount, e.g. 1 or 10.50')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter an amount, e.g. 1 or 10.50')),
+      );
       return;
     }
     setState(() => _busy = true);
@@ -69,7 +77,9 @@ class _PayScreenState extends State<PayScreen> {
     if (!mounted) return;
     await Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => ResultScreen(entry: entry, response: response)),
+      MaterialPageRoute(
+        builder: (_) => ResultScreen(entry: entry, response: response),
+      ),
     );
   }
 
@@ -85,7 +95,9 @@ class _PayScreenState extends State<PayScreen> {
           height: 56,
           child: FilledButton(
             onPressed: _busy || !installed ? null : () => _pay(app),
-            child: Text(installed ? 'Pay with ${app.name}' : '${app.name} not installed'),
+            child: Text(
+              installed ? 'Pay with ${app.name}' : '${app.name} not installed',
+            ),
           ),
         ),
       );
@@ -99,11 +111,15 @@ class _PayScreenState extends State<PayScreen> {
           Text(r.payeeName ?? 'Unknown name', style: t.textTheme.headlineSmall),
           SelectableText(r.payeeVpa, style: t.textTheme.bodyLarge),
           const SizedBox(height: 4),
-          Wrap(spacing: 8, children: [
-            if (r.isMerchant) Chip(label: Text('Merchant code ${r.extra['mc']}')),
-            if (r.isSigned) const Chip(label: Text('Signed QR')),
-            if (r.amountLocked) const Chip(label: Text('Amount set by QR')),
-          ]),
+          Wrap(
+            spacing: 8,
+            children: [
+              if (r.isMerchant)
+                Chip(label: Text('Merchant code ${r.extra['mc']}')),
+              if (r.isSigned) const Chip(label: Text('Signed QR')),
+              if (r.amountLocked) const Chip(label: Text('Amount set by QR')),
+            ],
+          ),
           const SizedBox(height: 16),
           TextField(
             controller: _amount,
@@ -111,7 +127,9 @@ class _PayScreenState extends State<PayScreen> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: 'Amount (₹)',
-              helperText: r.amountLocked ? 'Locked: the QR code sets the amount' : 'Use ₹1 for testing',
+              helperText: r.amountLocked
+                  ? 'Locked: the QR code sets the amount'
+                  : 'Use ₹1 for testing',
               border: const OutlineInputBorder(),
             ),
           ),

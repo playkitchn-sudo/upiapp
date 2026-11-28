@@ -24,10 +24,10 @@ class UpiChannel {
   static const _ch = MethodChannel('upi_spend_tracker/upi');
 
   static Future<List<UpiApp>> installedApps() async {
-    final list = await _ch.invokeListMethod<Map>('installedUpiApps') ?? const [];
+    final list =
+        await _ch.invokeListMethod<Map>('installedUpiApps') ?? const [];
     return [
-      for (final m in list)
-        UpiApp(m['package'] as String, m['name'] as String),
+      for (final m in list) UpiApp(m['package'] as String, m['name'] as String),
     ];
   }
 
@@ -35,10 +35,10 @@ class UpiChannel {
   /// the UPI app to return.
   static Future<UpiResponse> pay(String uri, {String? package}) async {
     try {
-      final res = await _ch.invokeMapMethod<String, dynamic>(
-        'pay',
-        {'uri': uri, 'package': package},
-      );
+      final res = await _ch.invokeMapMethod<String, dynamic>('pay', {
+        'uri': uri,
+        'package': package,
+      });
       final code = (res?['resultCode'] as int?) ?? 0;
       final hasData = (res?['hasData'] as bool?) ?? false;
       final raw = (res?['extras'] as Map?) ?? const {};
@@ -47,7 +47,10 @@ class UpiChannel {
       };
       return UpiResponse.interpret(code, hasData ? extras : null);
     } on PlatformException catch (e) {
-      throw UpiLaunchException(e.code, e.message ?? 'Could not open the UPI app.');
+      throw UpiLaunchException(
+        e.code,
+        e.message ?? 'Could not open the UPI app.',
+      );
     }
   }
 }
