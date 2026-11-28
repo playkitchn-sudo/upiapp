@@ -36,14 +36,6 @@ void main() {
     ]);
   });
 
-  test('paginate in pages of 8 for the swipe view', () {
-    final tiles = [...kDefaultCategories, null]; // + Add/Edit tile
-    final pages = paginate(tiles, 8);
-    expect(pages.length, 2);
-    expect(pages[0].length, 8);
-    expect(pages[1].last, isNull);
-  });
-
   test('recordUse moves a category up and survives reload', () async {
     SharedPreferences.setMockInitialValues({});
     await CategoryStore.recordUse('misc');

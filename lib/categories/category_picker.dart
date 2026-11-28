@@ -18,8 +18,8 @@ const Map<String, IconData> kCategoryIcons = {
   'custom': Icons.label,
 };
 
-/// A swipeable 4×2 grid of category tiles. Most used come first; the last
-/// tile is a single "Add / Edit" button that edits the list in place.
+/// A vertically scrolling 4-column grid of category tiles. Most used come
+/// first; the last tile is a single "Add / Edit" button that edits the list.
 class CategoryPicker extends StatefulWidget {
   const CategoryPicker({
     super.key,
@@ -30,7 +30,8 @@ class CategoryPicker extends StatefulWidget {
   final String? selectedId;
   final ValueChanged<String> onChanged;
 
-  static const int perPage = 8;
+  /// Two rows of tiles plus a peek of the third, so it reads as scrollable.
+  static const double visibleHeight = 200;
 
   @override
   State<CategoryPicker> createState() => _CategoryPickerState();
@@ -38,8 +39,6 @@ class CategoryPicker extends StatefulWidget {
 
 class _CategoryPickerState extends State<CategoryPicker> {
   List<Category> _all = const [];
-  final _page = PageController();
-  int _pageIndex = 0;
 
   @override
   void initState() {
@@ -63,70 +62,40 @@ class _CategoryPickerState extends State<CategoryPicker> {
   }
 
   @override
-  void dispose() {
-    _page.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context);
     // null marks the Add / Edit tile at the very end.
     final tiles = <Category?>[...sortedForPicker(_all), null];
-    final pages = paginate(tiles, CategoryPicker.perPage);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: 176,
-          child: PageView.builder(
-            controller: _page,
-            itemCount: pages.length,
-            onPageChanged: (i) => setState(() => _pageIndex = i),
-            itemBuilder: (context, i) => GridView.count(
-              crossAxisCount: 4,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 0.95,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                for (final c in pages[i])
-                  c == null
-                      ? _Tile(
-                          icon: Icons.edit,
-                          label: 'Add / Edit',
-                          selected: false,
-                          onTap: _edit,
-                        )
-                      : _Tile(
-                          icon: kCategoryIcons[c.icon] ?? Icons.label,
-                          label: c.name,
-                          selected: c.id == widget.selectedId,
-                          onTap: () => widget.onChanged(c.id),
-                        ),
-              ],
-            ),
-          ),
+    // About two rows show; the rest scroll vertically and stop anywhere.
+    return SizedBox(
+      height: CategoryPicker.visibleHeight,
+      child: GridView.builder(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
         ),
-        if (pages.length > 1)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < pages.length; i++)
-                Container(
-                  width: 7,
-                  height: 7,
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: i == _pageIndex
-                        ? t.colorScheme.primary
-                        : t.colorScheme.outlineVariant,
-                  ),
-                ),
-            ],
-          ),
-      ],
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 4,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 0.95,
+        ),
+        itemCount: tiles.length,
+        itemBuilder: (context, i) {
+          final c = tiles[i];
+          return c == null
+              ? _Tile(
+                  icon: Icons.edit,
+                  label: 'Add / Edit',
+                  selected: false,
+                  onTap: _edit,
+                )
+              : _Tile(
+                  icon: kCategoryIcons[c.icon] ?? Icons.label,
+                  label: c.name,
+                  selected: c.id == widget.selectedId,
+                  onTap: () => widget.onChanged(c.id),
+                );
+        },
+      ),
     );
   }
 }
@@ -271,9 +240,6 @@ class _EditCategoriesSheetState extends State<_EditCategoriesSheet> {
               title: Text(
                 'Categories',
                 style: Theme.of(context).textTheme.titleLarge,
-              ),
-              subtitle: const Text(
-                'Most used rise to the top of the picker by themselves. Drag to set the starting order.',
               ),
               trailing: FilledButton.icon(
                 onPressed: _add,

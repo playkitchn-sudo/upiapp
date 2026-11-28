@@ -88,14 +88,3 @@ List<Category> sortedForPicker(Iterable<Category> all) {
   });
   return list;
 }
-
-/// Splits [items] into pages of [perPage] for the swipe view.
-List<List<T>> paginate<T>(List<T> items, int perPage) {
-  final pages = <List<T>>[];
-  for (var i = 0; i < items.length; i += perPage) {
-    pages.add(
-      items.sublist(i, i + perPage > items.length ? items.length : i + perPage),
-    );
-  }
-  return pages.isEmpty ? [<T>[]] : pages;
-}

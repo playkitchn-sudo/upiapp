@@ -82,14 +82,7 @@ class _ResultScreenState extends State<ResultScreen> {
               style: t.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
             ),
             const SizedBox(height: 24),
-            Text(
-              'Did money actually leave your account?',
-              style: t.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Check your bank or UPI app history if unsure. This is what tells us whether the reported result can be trusted.',
-            ),
+            Text('Money left your account?', style: t.textTheme.titleMedium),
             const SizedBox(height: 12),
             Row(
               children: [

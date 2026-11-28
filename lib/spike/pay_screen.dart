@@ -44,9 +44,8 @@ class _PayScreenState extends State<PayScreen> {
     if (_busy) return; // no double-tap
     final paise = widget.request.amountPaise ?? rupeesToPaise(_amount.text);
     if (paise == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter an amount, e.g. 1 or 10.50')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Enter amount')));
       return;
     }
     setState(() => _busy = true);
@@ -130,9 +129,7 @@ class _PayScreenState extends State<PayScreen> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: 'Amount (₹)',
-              helperText: r.amountLocked
-                  ? 'Locked: the QR code sets the amount'
-                  : 'Use ₹1 for testing',
+              suffixIcon: r.amountLocked ? const Icon(Icons.lock) : null,
               border: const OutlineInputBorder(),
             ),
           ),
@@ -142,8 +139,8 @@ class _PayScreenState extends State<PayScreen> {
             enabled: !r.isSigned,
             maxLength: 50,
             decoration: InputDecoration(
-              labelText: 'Note (optional)',
-              helperText: r.isSigned ? 'Signed codes cannot be changed' : null,
+              labelText: 'Note',
+              counterText: '',
               border: const OutlineInputBorder(),
             ),
           ),

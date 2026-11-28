@@ -39,8 +39,7 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
       builder: (c) => AlertDialog(
         title: const Text('Did the payment go through?'),
         content: Text(
-          'The app closed while ${p.app} was open for '
-          '₹${(p.amountPaise / 100).toStringAsFixed(2)} to ${p.payee}.',
+          '₹${(p.amountPaise / 100).toStringAsFixed(2)} · ${p.payee}',
         ),
         actions: [
           TextButton(
@@ -97,11 +96,8 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
     final text = _log.map((e) => e.toReport()).join('\n');
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Test log copied. Paste it in the project thread.'),
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Copied')));
   }
 
   Future<void> _clear() async {
@@ -183,8 +179,6 @@ class _SpikeHomeScreenState extends State<SpikeHomeScreen> {
           const SizedBox(height: 24),
           Text('Test log (${_log.length})', style: t.textTheme.titleMedium),
           const SizedBox(height: 8),
-          if (_log.isEmpty)
-            const Text('No attempts yet. Each payment you try is logged here.'),
           for (final e in _log)
             Card(
               child: ListTile(

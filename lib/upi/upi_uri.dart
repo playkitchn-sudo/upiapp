@@ -101,7 +101,7 @@ class UpiPayRequest {
     final text = raw.trim();
     final lower = text.toLowerCase();
     if (!lower.startsWith('upi://pay?')) {
-      throw UpiParseException('This is not a UPI payment code.');
+      throw UpiParseException('Not a UPI code');
     }
     final query = text.substring('upi://pay?'.length);
     final seen = <String, String>{};
@@ -116,7 +116,7 @@ class UpiPayRequest {
         key = Uri.decodeQueryComponent(rawKey);
         value = Uri.decodeQueryComponent(rawVal);
       } catch (_) {
-        throw UpiParseException('This UPI code is damaged.');
+        throw UpiParseException('Damaged UPI code');
       }
       final canonical = kAllowedParams.firstWhere(
         (k) => k.toLowerCase() == key.toLowerCase(),
@@ -124,27 +124,25 @@ class UpiPayRequest {
       );
       if (canonical.isEmpty) continue; // unknown parameter: dropped
       if (seen.containsKey(canonical)) {
-        throw UpiParseException(
-          'This UPI code repeats "$canonical", so it is not safe to use.',
-        );
+        throw UpiParseException('Unsafe UPI code');
       }
       seen[canonical] = value;
     }
 
     final pa = seen.remove('pa')?.trim() ?? '';
     if (!isValidVpa(pa)) {
-      throw UpiParseException('This UPI code has no valid UPI ID.');
+      throw UpiParseException('No valid UPI ID');
     }
     final cu = seen.remove('cu');
     if (cu != null && cu.toUpperCase() != 'INR') {
-      throw UpiParseException('Only payments in rupees are supported.');
+      throw UpiParseException('Rupees only');
     }
     int? amount;
     final am = seen.remove('am');
     if (am != null && am.trim().isNotEmpty) {
       amount = rupeesToPaise(am);
       if (amount == null) {
-        throw UpiParseException('This UPI code has an invalid amount.');
+        throw UpiParseException('Invalid amount');
       }
     }
     final pn = seen.remove('pn');
@@ -162,7 +160,7 @@ class UpiPayRequest {
   static UpiPayRequest manual(String vpa, {String? name}) {
     final v = vpa.trim();
     if (!isValidVpa(v)) {
-      throw UpiParseException('Enter a UPI ID like name@bank.');
+      throw UpiParseException('Invalid UPI ID');
     }
     return UpiPayRequest(payeeVpa: v, payeeName: name);
   }
