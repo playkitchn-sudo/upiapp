@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:  # build an APK on demand
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -36,14 +37,14 @@ jobs:
       # downloadable from outside the repo). If the cache is ever evicted, a
       # new key is made and the next APK needs one uninstall first.
       - name: Restore CI signing key
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         id: key
         uses: actions/cache@v4
         with:
           path: ~/.pause-ci-key
           key: pause-ci-signing-v1
       - name: Make CI signing key
-        if: github.event_name == 'push' && steps.key.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.key.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/.pause-ci-key
           pw=$(openssl rand -hex 24)
@@ -52,7 +53,7 @@ jobs:
             -dname "CN=Pause CI"
           echo "$pw" > ~/.pause-ci-key/pw
       - name: Build APK
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         run: |
           pw=$(cat ~/.pause-ci-key/pw)
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=pause\nkeyPassword=%s\n' \
@@ -61,7 +62,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk "pause-${{ github.run_number }}.apk"
           rm android/key.properties
       - name: Publish APK
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
