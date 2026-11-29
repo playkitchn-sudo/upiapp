@@ -70,7 +70,9 @@ class _PauseAppState extends State<PauseApp> with WidgetsBindingObserver {
   }
 
   Future<void> _syncSms() async {
-    if (_syncing || !s.setupDone || !s.smsEnabled) return;
+    // While a handoff is open the Pay screen records it first; its bank SMS
+    // is matched on the next sync instead of being counted twice.
+    if (_syncing || !s.setupDone || !s.smsEnabled || s.pending != null) return;
     _syncing = true;
     try {
       if (!await SmsChannel.hasPermission()) return;

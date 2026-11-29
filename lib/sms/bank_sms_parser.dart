@@ -14,6 +14,7 @@ class BankSms {
     this.accountTail,
     this.upiRef,
     this.counterparty,
+    this.refund = false,
   });
 
   final SmsDirection direction;
@@ -28,6 +29,9 @@ class BankSms {
   final String? accountTail;
   final String? upiRef;
   final String? counterparty;
+
+  /// A credit that is money back from a purchase, not income.
+  final bool refund;
 }
 
 const _money = r'(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)';
@@ -52,8 +56,9 @@ final _credit = RegExp(
   r'\b(credited|credit|received|deposited|refund(?:ed)?|cr)\b',
   caseSensitive: false,
 );
+// Bank accounts only: card numbers are not the tracked account.
 final _account = RegExp(
-  r'(?:a/?c|acct|account|card)\s*(?:no\.?)?\s*(?:ending\s*(?:with)?\s*)?[x*.]*\s*([0-9]{3,6})\b',
+  r'(?:a/?c|acct|account)\s*(?:no\.?)?\s*(?:ending\s*(?:with)?\s*)?[x*.]*\s*([0-9]{3,6})\b',
   caseSensitive: false,
 );
 final _upiRef = RegExp(
@@ -73,7 +78,9 @@ final _from = RegExp(
 final _notATransaction = RegExp(
   r'\b(otp|one time password|will be debited|is due|due on|due date|requested|request|'
   r'collect request|mandate|autopay set|e-?mandate|offer|cashback upto|loan of|pre-?approved|'
-  r'apply now|emi of|minimum amount|statement|reward points|failed|declined|reversed)\b',
+  r'apply now|emi of|minimum amount|statement|reward points|failed|declined|reversed|'
+  r'wallet|claim|win|won|congrat\w*|lucky|'
+  r'credit card|avl\.? ?li?mi?t|available limit|card limit)\b',
   caseSensitive: false,
 );
 
@@ -137,5 +144,8 @@ BankSms? parseBankSms(String sender, String body, DateTime at) {
     accountTail: _account.firstMatch(text)?.group(1),
     upiRef: _upiRef.firstMatch(text)?.group(1),
     counterparty: party?.group(1)?.trim(),
+    refund:
+        dir == SmsDirection.credit &&
+        RegExp(r'\brefund', caseSensitive: false).hasMatch(text),
   );
 }

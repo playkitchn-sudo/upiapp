@@ -62,9 +62,10 @@ android {
 
     buildTypes {
         release {
-            // Signed with the upload key when key.properties exists, debug key otherwise.
+            // Signed only with the upload key. Without key.properties the APK is
+            // unsigned, so a debug-signed release can never block CI updates.
             signingConfig = if (keystorePropertiesFile.exists())
-                signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+                signingConfigs.getByName("release") else null
             isMinifyEnabled = false // R8 can strip ML Kit classes used by the scanner; revisit with keep rules
             isShrinkResources = false
         }

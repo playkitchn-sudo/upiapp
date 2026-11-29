@@ -136,9 +136,12 @@ class MainActivity : FlutterActivity() {
             result.error("bad_uri", "Not a UPI payment link.", null)
             return
         }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-        if (!pkg.isNullOrEmpty()) intent.setPackage(pkg)
-        val launch = if (pkg.isNullOrEmpty()) Intent.createChooser(intent, "Pay with") else intent
+        // Only a named UPI app (PhonePe or BHIM), never a chooser.
+        if (pkg != "com.phonepe.app" && pkg != "in.org.npci.upiapp") {
+            result.error("bad_app", "Only PhonePe or BHIM.", null)
+            return
+        }
+        val launch = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(pkg)
         try {
             pending = result
             startActivityForResult(launch, requestCode)

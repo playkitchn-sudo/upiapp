@@ -379,6 +379,7 @@ class AppState extends ChangeNotifier {
     );
     await repo.putTxn(t);
     txns.insert(0, t);
+    txns.sort((a, b) => b.at.compareTo(a.at));
     await _setBalance(bankPaise);
     notifyListeners();
   }
@@ -443,44 +444,51 @@ class AppState extends ChangeNotifier {
       : DateTime.fromMillisecondsSinceEpoch(int.parse(_s['sms_synced_to']!));
 
   /// Folds new bank SMS into the app:
-  /// - only the one tracked account (learned from the first SMS naming one);
+  /// - only SMS naming the one tracked bank account count (learned from the
+  ///   first SMS naming an account; card alerts never name one). SMS naming
+  ///   no account are ignored, so promotions can't move the balance;
+  /// - nothing runs while a payment handoff is open, so its own bank SMS is
+  ///   matched after it is recorded rather than counted as a second expense;
+  /// - an unmatched debit close to an unpaid fixed cost (amount ±5%, day ±3)
+  ///   pays that fixed cost;
+  /// - a refund credit is not income;
   /// - a debit matching an in-app payment (UPI ref, or same amount within
   ///   3 h) is not counted twice;
   /// - unmatched debits/credits become transactions (source sms) and move
   ///   the balance;
   /// - an "Avl Bal" newer than the current balance replaces it.
   Future<int> applySms(List<BankSms> messages) async {
+    if (pending != null) return 0;
     final sorted = [...messages]..sort((a, b) => a.at.compareTo(b.at));
     var synced = smsSyncedTo;
     var added = 0;
     for (final m in sorted) {
       if (synced != null && !m.at.isAfter(synced)) continue;
       synced = m.at;
-      if (m.accountTail != null) {
-        if (accountTail == null) await _set('account_tail', m.accountTail);
-        final a = accountTail!;
-        if (!(a.endsWith(m.accountTail!) || m.accountTail!.endsWith(a)))
-          continue;
-      }
-      final match = m.direction == SmsDirection.debit
-          ? _matchAppPayment(m)
-          : null;
+      final tail = m.accountTail;
+      if (tail == null) continue;
+      if (accountTail == null) await _set('account_tail', tail);
+      final a = accountTail!;
+      if (!(a.endsWith(tail) || tail.endsWith(a))) continue;
+      final debit = m.direction == SmsDirection.debit;
+      final match = debit ? await _matchAppPayment(m) : null;
       final newer = balanceAt == null || m.at.isAfter(balanceAt!);
       if (match == null) {
+        final fx = debit ? _matchFixed(m) : null;
         final t = Txn(
           id: newId(),
           accountId: accountId,
           at: m.at,
           amountPaise: m.amountPaise,
-          kind: m.direction == SmsDirection.debit
+          kind: debit
               ? TxKind.expense
-              : TxKind.moneyIn,
+              : (m.refund ? TxKind.adjustIn : TxKind.moneyIn),
           source: TxSource.sms,
-          inSource: m.direction == SmsDirection.credit
-              ? InSource.received
-              : null,
-          payeeName: m.counterparty,
+          categoryId: debit ? (fx?.cat ?? 'misc') : null,
+          inSource: !debit && !m.refund ? InSource.received : null,
+          payeeName: fx?.item.name ?? m.counterparty,
           upiRef: m.upiRef,
+          fixedId: fx?.item.id,
         );
         await repo.putTxn(t);
         txns.add(t);
@@ -499,7 +507,24 @@ class AppState extends ChangeNotifier {
     return added;
   }
 
-  Txn? _matchAppPayment(BankSms m) {
+  /// An unpaid fixed cost this SMS debit pays: amount within 5%, day within 3.
+  ({FixedItem item, String cat})? _matchFixed(BankSms m) {
+    final mi = monthIndexOf(m.at);
+    for (final f in fixedThisMonth(mi)) {
+      if (f.paid != null) continue;
+      final it = f.item;
+      if ((m.amountPaise - it.amountPaise).abs() * 20 > it.amountPaise)
+        continue;
+      if ((m.at.day - it.day).abs() > 3) continue;
+      final last = txns
+          .where((t) => t.fixedId == it.id && t.categoryId != null)
+          .firstOrNull;
+      return (item: it, cat: last?.categoryId ?? 'bills');
+    }
+    return null;
+  }
+
+  Future<Txn?> _matchAppPayment(BankSms m) async {
     for (final t in txns) {
       if (!t.ok ||
           !t.kind.isOut ||
@@ -520,7 +545,7 @@ class AppState extends ChangeNotifier {
         // Not already matched by an earlier SMS.
         final used = _s['sms_matched']?.split(',') ?? const [];
         if (used.contains(t.id)) continue;
-        _set(
+        await _set(
           'sms_matched',
           [
             ...used.length > 200 ? used.sublist(used.length - 200) : used,

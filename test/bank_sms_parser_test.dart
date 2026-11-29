@@ -40,13 +40,14 @@ void main() {
       expect(s.accountTail, '901');
       expect(s.upiRef, '433511112222');
     });
-    test('Axis card spend', () {
-      final s = p(
-        'AX-AXISBK',
-        'Spent INR 640.50 Axis Bank Card no. XX4321 29-11-26 10:28:11 IST SWIGGY Avl Limit: INR 80000.00',
-      )!;
-      expect(s.direction, SmsDirection.debit);
-      expect(s.amountPaise, 64050);
+    test('Axis credit card spend is not a bank-account transaction', () {
+      expect(
+        p(
+          'AX-AXISBK',
+          'Spent INR 640.50 Axis Bank Card no. XX4321 29-11-26 10:28:11 IST SWIGGY Avl Limit: INR 80000.00',
+        ),
+        isNull,
+      );
     });
     test('Kotak with balance first', () {
       final s = p(
@@ -95,5 +96,45 @@ void main() {
     ]) {
       test(body.substring(0, 25), () => expect(p('VM-HDFCBK', body), isNull));
     }
+  });
+
+  group('QA review cases', () {
+    final at = DateTime(2026, 11, 29);
+    test('promotions and wallet credits are not transactions', () {
+      expect(
+        parseBankSms(
+          'AX-PROMOS',
+          'Congrats! Rs 5000 credited to your wallet. Claim now',
+          at,
+        ),
+        isNull,
+      );
+    });
+    test('credit card alerts are not the bank account', () {
+      expect(
+        parseBankSms(
+          'VM-ICICIT',
+          'INR 2,499.00 spent on ICICI Bank Credit Card XX9876 at AMAZON on 29-Nov. Avl Limit: INR 50,000',
+          at,
+        ),
+        isNull,
+      );
+      final card = parseBankSms(
+        'VM-ICICIT',
+        'INR 499.00 spent using ICICI Bank Card XX9876 at AMAZON on 29-Nov',
+        at,
+      );
+      expect(card?.accountTail, isNull);
+    });
+    test('refund credits are flagged', () {
+      final r = parseBankSms(
+        'VM-HDFCBK',
+        'Rs.1,500 credited to A/c XX1234 by refund from Flipkart',
+        at,
+      )!;
+      expect(r.direction, SmsDirection.credit);
+      expect(r.refund, isTrue);
+      expect(r.accountTail, '1234');
+    });
   });
 }

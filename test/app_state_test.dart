@@ -5,6 +5,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:upispendtracker/data/db.dart';
 import 'package:upispendtracker/data/models.dart';
 import 'package:upispendtracker/sms/bank_sms_parser.dart';
+import 'package:upispendtracker/logic/stats.dart' as st;
 import 'package:upispendtracker/state/app_state.dart';
 
 late DateTime clock;
@@ -186,5 +187,84 @@ void main() {
     expect(s.pending!.amountPaise, 100);
     await s.setPending(null);
     expect(s.pending, isNull);
+  });
+
+  BankSms bank(
+    SmsDirection d,
+    int p,
+    Duration after, {
+    String? tail = '1234',
+    bool refund = false,
+  }) => BankSms(
+    direction: d,
+    amountPaise: p,
+    at: clock.add(after),
+    sender: 'VM-HDFCBK',
+    accountTail: tail,
+    refund: refund,
+  );
+
+  test(
+    'SMS during an open handoff waits, then matches the recorded payment',
+    () async {
+      final s = await fresh();
+      final d = draft(s, 25000);
+      await s.setPending(d);
+      final debit = bank(SmsDirection.debit, 25000, const Duration(minutes: 1));
+      expect(await s.applySms([debit]), 0);
+      expect(s.balance, 1845000);
+      await s.recordPayment(d, success: true);
+      expect(await s.applySms([debit]), 0);
+      expect(s.balance, 1845000 - 25000);
+    },
+  );
+
+  test('SMS naming no account (promotions) never move money', () async {
+    final s = await fresh();
+    expect(
+      await s.applySms([
+        bank(
+          SmsDirection.credit,
+          500000,
+          const Duration(minutes: 1),
+          tail: null,
+        ),
+      ]),
+      0,
+    );
+    expect(s.balance, 1845000);
+    expect(s.accountTail, isNull);
+  });
+
+  test('SMS: auto-debit pays a fixed cost; refund is not income', () async {
+    final s = await fresh();
+    clock = DateTime(2026, 12, 4, 9);
+    await s.putFixed(
+      FixedItem(
+        id: 'rent',
+        name: 'Rent',
+        amountPaise: 900000,
+        day: 5,
+        startMonth: s.monthIndex,
+      ),
+    );
+    expect(
+      await s.applySms([
+        bank(SmsDirection.debit, 900000, const Duration(minutes: 1)),
+      ]),
+      1,
+    );
+    expect(s.fixedThisMonth().single.paid, isNotNull);
+    expect(s.txns.first.payeeName, 'Rent');
+    await s.applySms([
+      bank(
+        SmsDirection.credit,
+        150000,
+        const Duration(minutes: 2),
+        refund: true,
+      ),
+    ]);
+    expect(s.txns.first.kind, TxKind.adjustIn);
+    expect(st.incomeIn(s.txns, s.monthIndex), 0);
   });
 }

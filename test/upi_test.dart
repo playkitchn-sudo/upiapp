@@ -177,4 +177,14 @@ void main() {
       );
     });
   });
+
+  test('payee name is cleaned of bidi, newlines and length', () {
+    final r = UpiPayRequest.parse(
+      'upi://pay?pa=shop@oksbi&pn=${Uri.encodeComponent('A\u202Eevil\nBank verified${'x' * 5000}')}',
+    );
+    expect(r.payeeName!.contains('\u202E'), isFalse);
+    expect(r.payeeName!.contains('\n'), isFalse);
+    expect(r.payeeName!.length, lessThanOrEqualTo(50));
+    expect(cleanPayeeName(' \u200B '), isNull);
+  });
 }

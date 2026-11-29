@@ -31,7 +31,7 @@ class UpiChannel {
     ];
   }
 
-  /// Opens [uri] in [package] (or the Android chooser when null) and waits for
+  /// Opens [uri] in [package] (PhonePe or BHIM only) and waits for
   /// the UPI app to return.
   static Future<UpiResponse> pay(String uri, {String? package}) async {
     try {

@@ -164,6 +164,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
       fixedId: widget.args.fixedId,
     );
     await s.setPending(draft);
+    final opened = DateTime.now();
     UpiResponse res;
     try {
       res = await UpiChannel.pay(uri, package: await _preferredApp());
@@ -174,7 +175,13 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     var outcome = res.outcome;
-    if (outcome == UpiOutcome.unclear || outcome == UpiOutcome.pending) {
+    // Some UPI apps return "cancelled" with no data even after a payment.
+    // A quick back press is a real cancel; a longer visit might have paid.
+    final longVisit =
+        DateTime.now().difference(opened) > const Duration(seconds: 8);
+    if (outcome == UpiOutcome.unclear ||
+        outcome == UpiOutcome.pending ||
+        (outcome == UpiOutcome.cancelled && longVisit)) {
       final yes = await askDidItGoThrough(context, amount, _name);
       outcome = yes ? UpiOutcome.success : UpiOutcome.cancelled;
     }
@@ -381,8 +388,10 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
   }
 }
 
-/// PhonePe if installed, else BHIM, else Android's chooser.
-Future<String?> _preferredApp() async {
+/// PhonePe if installed, else BHIM. Never Android's chooser: an unknown app
+/// could take the payment and report a fake success. With neither installed
+/// the launch fails and Pay rolls back.
+Future<String> _preferredApp() async {
   try {
     final apps = (await UpiChannel.installedApps())
         .map((a) => a.package)
@@ -390,7 +399,7 @@ Future<String?> _preferredApp() async {
     if (apps.contains(UpiApp.phonePe.package)) return UpiApp.phonePe.package;
     if (apps.contains(UpiApp.bhim.package)) return UpiApp.bhim.package;
   } catch (_) {}
-  return null;
+  return UpiApp.phonePe.package;
 }
 
 /// "Did the payment go through?" when the UPI app gives no clear answer, or

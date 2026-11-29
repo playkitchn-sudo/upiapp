@@ -149,7 +149,7 @@ class UpiPayRequest {
     final tn = seen.remove('tn');
     return UpiPayRequest(
       payeeVpa: pa,
-      payeeName: (pn == null || pn.trim().isEmpty) ? null : pn.trim(),
+      payeeName: cleanPayeeName(pn),
       amountPaise: amount,
       note: (tn == null || tn.trim().isEmpty) ? null : tn.trim(),
       extra: seen,
@@ -196,4 +196,19 @@ class UpiPayRequest {
     }
     return 'upi://pay?${parts.join('&')}';
   }
+}
+
+/// A payee name safe to show and store: no control, bidi-override or
+/// zero-width characters, single spaces, at most 50 characters.
+String? cleanPayeeName(String? raw) {
+  if (raw == null) return null;
+  final noFormat = raw.replaceAll(
+    RegExp(
+      r'[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]',
+    ),
+    ' ',
+  );
+  var v = noFormat.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (v.length > 50) v = v.substring(0, 50).trim();
+  return v.isEmpty ? null : v;
 }
