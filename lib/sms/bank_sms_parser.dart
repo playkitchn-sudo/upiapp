@@ -17,7 +17,9 @@ class BankSms {
     this.refund = false,
   });
 
-  final SmsDirection direction;
+  /// Null when the message clearly moved money on the account but its wording
+  /// is new to us; only its balance is then used.
+  final SmsDirection? direction;
   final int amountPaise;
   final DateTime at;
   final String sender;
@@ -36,9 +38,13 @@ class BankSms {
 
 const _money = r'(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)';
 
-final _senderId = RegExp(r'^[A-Z]{2}-[A-Z0-9]{3,9}(?:-[A-Z])?$');
+/// Business headers like "VM-HDFCBK", "JD-CANBNK-S", "CANBNK" or a new
+/// prefix/suffix. Personal phone numbers never qualify.
+final _senderId = RegExp(
+  r'^(?:[A-Z0-9]{2}-)?[A-Z0-9]*[A-Z][A-Z0-9]*(?:-[A-Z0-9]{1,2})?$',
+);
 final _balance = RegExp(
-  r'(?:avl\.?|avbl\.?|available|avail\.?|clr|closing|total)\s*(?:a/?c\s*)?bal(?:ance)?\.?\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)?\s*(-?[0-9][0-9,]*(?:\.[0-9]{1,2})?)',
+  r'(?:(?:total\s*)?(?:avl\.?|avbl\.?|available|avail\.?|clr|closing|total)\s*)?(?:a/?c\s*)?\bbal(?:ance)?\.?\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)?\s*(-?[0-9][0-9,]*(?:\.[0-9]{1,2})?)',
   caseSensitive: false,
 );
 final _amount = RegExp(_money, caseSensitive: false);
@@ -49,7 +55,8 @@ final _bareAmount = RegExp(
   caseSensitive: false,
 );
 final _debit = RegExp(
-  r'\b(debited|debit|spent|paid|sent|withdrawn|transferred|purchase|dr)\b',
+  r'\b(debited|debit|spent|paid|sent|withdrawn|withdrawal|transferred|purchase|dr|'
+  r'(?:imps|neft|rtgs|upi)\s+(?:txn\s+)?from(?:\s+your)?\s+(?:a/?c|acct|account))\b',
   caseSensitive: false,
 );
 final _credit = RegExp(
@@ -123,16 +130,18 @@ BankSms? parseBankSms(String sender, String body, DateTime at) {
   // Whichever keyword comes first decides, e.g. "debited ... credited to X".
   final d = _debit.firstMatch(withoutBalance);
   final c = _credit.firstMatch(withoutBalance);
-  SmsDirection dir;
+  final tail = _account.firstMatch(text)?.group(1);
+  SmsDirection? dir;
   if (d != null && (c == null || d.start < c.start)) {
     dir = SmsDirection.debit;
   } else if (c != null) {
     dir = SmsDirection.credit;
-  } else {
+  } else if (tail == null || balance == null) {
+    // Unknown wording: keep it only when it names the account and a balance.
     return null;
   }
 
-  final party = (dir == SmsDirection.debit ? _to : _from).firstMatch(
+  final party = (dir == SmsDirection.credit ? _from : _to).firstMatch(
     withoutBalance,
   );
   return BankSms(
@@ -141,7 +150,7 @@ BankSms? parseBankSms(String sender, String body, DateTime at) {
     at: at,
     sender: sender.trim().toUpperCase(),
     balancePaise: balance,
-    accountTail: _account.firstMatch(text)?.group(1),
+    accountTail: tail,
     upiRef: _upiRef.firstMatch(text)?.group(1),
     counterparty: party?.group(1)?.trim(),
     refund:

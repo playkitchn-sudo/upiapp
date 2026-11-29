@@ -470,6 +470,13 @@ class AppState extends ChangeNotifier {
       if (accountTail == null) await _set('account_tail', tail);
       final a = accountTail!;
       if (!(a.endsWith(tail) || tail.endsWith(a))) continue;
+      if (m.direction == null) {
+        // Unknown wording: trust only its balance.
+        if (m.balancePaise != null &&
+            (balanceAt == null || m.at.isAfter(balanceAt!)))
+          await _setBalance(m.balancePaise!, at: m.at);
+        continue;
+      }
       final debit = m.direction == SmsDirection.debit;
       final match = debit ? await _matchAppPayment(m) : null;
       final newer = balanceAt == null || m.at.isAfter(balanceAt!);

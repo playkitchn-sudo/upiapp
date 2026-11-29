@@ -137,4 +137,92 @@ void main() {
       expect(r.accountTail, '1234');
     });
   });
+
+  // Canara Bank formats from a real phone (names, refs and digits changed).
+  group('Canara Bank', () {
+    test('Acct XXXX Dr. INR ... UPI ... Bal INR (Indian commas)', () {
+      final s = p(
+        'JD-CANBNK-S',
+        'Dear Customer, Acct XXXX4417 Dr. INR 153.00 on 27/11/26 to KERALA WATER; UPI: 203800000001; Bal INR 5,58,908.83.Not you?SMS BLOCKUPI to 9901771222-CanaraBank',
+      )!;
+      expect(s.direction, SmsDirection.debit);
+      expect(s.amountPaise, 15300);
+      expect(s.accountTail, '4417');
+      expect(s.upiRef, '203800000001');
+      expect(s.balancePaise, 55890883);
+      expect(s.counterparty, 'KERALA WATER');
+    });
+    test('same format, other sender prefix, amount with commas', () {
+      final s = p(
+        'AX-CANBNK-S',
+        'Dear Customer, Acct XXXX4417 Dr. INR 1,048.00 on 01/11/26 to SOME SHOP; UPI: 192300000002; Bal INR 6,58,999.90.Not you?SMS BLOCKUPI to 9901771222-CanaraBank',
+      )!;
+      expect(s.amountPaise, 104800);
+      expect(s.balancePaise, 65899990);
+    });
+    test('debit card on the same account counts', () {
+      final s = p(
+        'AX-CANBNK-S',
+        'CardTxn:A/C XXXX4417 Dr INR 2,399.00 on 10/11/26 12:21 to SOME SITE*C;RRN:631400000003;Bal INR 6,48,161.90. If fraud,SMS SUSPECT to 56161/dial 1930-Canara Bank',
+      )!;
+      expect(s.direction, SmsDirection.debit);
+      expect(s.amountPaise, 239900);
+      expect(s.accountTail, '4417');
+      expect(s.upiRef, '631400000003');
+      expect(s.balancePaise, 64816190);
+    });
+    test('An amount of INR ... has been DEBITED ... Total Avail.bal', () {
+      final s = p(
+        'CP-CANBNK-S',
+        'An amount of INR 3,800.00 has been DEBITED to your account XXXX4417 on 14/07/2025. Total Avail.bal INR 9,39,201.35.Dial 1930 to report cyber fraud - Canara Bank',
+      )!;
+      expect(s.direction, SmsDirection.debit);
+      expect(s.amountPaise, 380000);
+      expect(s.accountTail, '4417');
+      expect(s.balancePaise, 93920135);
+    });
+    test('Rs. paid thru A/C XX..., no balance', () {
+      final s = p(
+        'CP-CANBNK-S',
+        'Rs.249.00 paid thru A/C XX4417 on 16-7-25 20:45:28 to AIRTEL PAYMENTS, UPI Ref 204500000004. If not done, SMS BLOCKUPI to 9901771222.-Canara Bank',
+      )!;
+      expect(s.direction, SmsDirection.debit);
+      expect(s.amountPaise, 24900);
+      expect(s.accountTail, '4417');
+      expect(s.upiRef, '204500000004');
+      expect(s.balancePaise, isNull);
+    });
+    test('IMPS from A/c is a debit', () {
+      final s = p(
+        'CP-CANBNK-S',
+        'SUCCESS: IMPS from A/c XX4417 to XX5191 for Rs 15000.00 on 29-07-25 10:20:16 Ref 521000000005. If not you, call helpline 18001030 - Canara Bank',
+      )!;
+      expect(s.direction, SmsDirection.debit);
+      expect(s.amountPaise, 1500000);
+      expect(s.accountTail, '4417');
+    });
+    test('wrong UPI PIN failures are ignored', () {
+      expect(
+        p(
+          'JD-CANBNK-S',
+          'UPI txn of Rs.1000.00 thru A/C XX4417 on 22-11-26 at 13:40:01 to SOME PERSON failed due to WRONG UPI PIN. If not you, SMS BLOCKUPI to 9901771222-Canara Bank',
+        ),
+        isNull,
+      );
+    });
+    test('new sender shapes still read; phone numbers do not', () {
+      expect(looksLikeBankSender('CANBNK'), isTrue);
+      expect(looksLikeBankSender('JK-CANBNK-T'), isTrue);
+      expect(looksLikeBankSender('+919876543210'), isFalse);
+      expect(looksLikeBankSender('9876543210'), isFalse);
+    });
+    test('unknown wording with account and balance keeps the balance only', () {
+      final s = p(
+        'JD-CANBNK-S',
+        'Txn of INR 500.00 on A/C XX4417 processed. Bal INR 1,00,000.00 - Canara Bank',
+      )!;
+      expect(s.direction, isNull);
+      expect(s.balancePaise, 10000000);
+    });
+  });
 }
