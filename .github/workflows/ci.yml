@@ -9,6 +9,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write  # publish the APK as a GitHub release on main
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -28,10 +31,40 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test --coverage
-      - name: Build debug APK
-        run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      # One signing key for every CI build, so each new APK installs over the
+      # last one. Made once and kept in the Actions cache (never in git, not
+      # downloadable from outside the repo). If the cache is ever evicted, a
+      # new key is made and the next APK needs one uninstall first.
+      - name: Restore CI signing key
+        if: github.event_name == 'push'
+        id: key
+        uses: actions/cache@v4
         with:
-          name: debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          retention-days: 7
+          path: ~/.pause-ci-key
+          key: pause-ci-signing-v1
+      - name: Make CI signing key
+        if: github.event_name == 'push' && steps.key.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.pause-ci-key
+          pw=$(openssl rand -hex 24)
+          keytool -genkeypair -keystore ~/.pause-ci-key/ci.jks -alias pause \
+            -keyalg RSA -keysize 3072 -validity 10000 -storepass "$pw" -keypass "$pw" \
+            -dname "CN=Pause CI"
+          echo "$pw" > ~/.pause-ci-key/pw
+      - name: Build APK
+        if: github.event_name == 'push'
+        run: |
+          pw=$(cat ~/.pause-ci-key/pw)
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=pause\nkeyPassword=%s\n' \
+            "$HOME/.pause-ci-key/ci.jks" "$pw" "$pw" > android/key.properties
+          flutter build apk --release --target-platform android-arm64
+          cp build/app/outputs/flutter-apk/app-release.apk "pause-${{ github.run_number }}.apk"
+          rm android/key.properties
+      - name: Publish APK
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" "pause-${{ github.run_number }}.apk" \
+            --target "${{ github.sha }}" --title "Pause build ${{ github.run_number }}" \
+            --notes "${{ github.sha }}" --prerelease
