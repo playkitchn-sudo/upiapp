@@ -328,10 +328,13 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
                     ),
                   canEditVpa
                       ? TextField(
+                          // keyboard must not learn payees, names or notes
+                          enableIMEPersonalizedLearning: false,
+                          enableSuggestions: false,
+                          autocorrect: false,
                           controller: _vpa,
                           autofocus: _vpa.text.isEmpty,
                           keyboardType: TextInputType.emailAddress,
-                          autocorrect: false,
                           style: inter(13, c: pz.muted),
                           onChanged: (v) {
                             if (isValidVpa(v)) _applyMemory(v);
@@ -361,6 +364,10 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minWidth: 60),
                   child: TextField(
+                    // keyboard must not learn payees, names or notes
+                    enableIMEPersonalizedLearning: false,
+                    enableSuggestions: false,
+                    autocorrect: false,
                     controller: _amount,
                     focusNode: _amountFocus,
                     keyboardType: TextInputType.number,

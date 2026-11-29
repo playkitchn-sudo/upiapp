@@ -108,6 +108,10 @@ class _SetupScreenState extends State<SetupScreen> {
       0 => _card(pz, [
         const PzLabel('Your name'),
         TextField(
+          // keyboard must not learn payees, names or notes
+          enableIMEPersonalizedLearning: false,
+          enableSuggestions: false,
+          autocorrect: false,
           controller: _name,
           autofocus: true,
           textCapitalization: TextCapitalization.words,

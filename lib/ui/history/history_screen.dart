@@ -159,6 +159,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
+              // keyboard must not learn payees, names or notes
+              enableIMEPersonalizedLearning: false,
+              enableSuggestions: false,
+              autocorrect: false,
               controller: _q,
               onChanged: (_) => setState(() {}),
               style: inter(15, c: pz.text),

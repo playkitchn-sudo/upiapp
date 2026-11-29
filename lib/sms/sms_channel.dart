@@ -84,7 +84,6 @@ class SmsChannel {
         final cutoff = DateTime.now().subtract(const Duration(days: 30));
         return found.at.isBefore(cutoff) ? null : found;
       }
-      if (rows.length < page) return null;
     }
     return null;
   }

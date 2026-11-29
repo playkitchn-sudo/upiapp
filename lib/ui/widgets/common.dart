@@ -501,6 +501,10 @@ class AmountCard extends StatelessWidget {
               const SizedBox(width: 4),
               Expanded(
                 child: TextField(
+                  // keyboard must not learn payees, names or notes
+                  enableIMEPersonalizedLearning: false,
+                  enableSuggestions: false,
+                  autocorrect: false,
                   controller: controller,
                   autofocus: autofocus,
                   keyboardType: TextInputType.number,
@@ -546,6 +550,10 @@ class NoteField extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: TextField(
+                // keyboard must not learn payees, names or notes
+                enableIMEPersonalizedLearning: false,
+                enableSuggestions: false,
+                autocorrect: false,
                 controller: controller,
                 maxLength: 50,
                 onChanged: onChanged,

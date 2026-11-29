@@ -454,6 +454,10 @@ class _FixedFormState extends State<FixedForm> {
     return Column(
       children: [
         TextField(
+          // keyboard must not learn payees, names or notes
+          enableIMEPersonalizedLearning: false,
+          enableSuggestions: false,
+          autocorrect: false,
           controller: _name,
           textCapitalization: TextCapitalization.words,
           style: inter(15, c: pz.text),
@@ -469,6 +473,10 @@ class _FixedFormState extends State<FixedForm> {
             Expanded(
               flex: 3,
               child: TextField(
+                // keyboard must not learn payees, names or notes
+                enableIMEPersonalizedLearning: false,
+                enableSuggestions: false,
+                autocorrect: false,
                 controller: _amount,
                 keyboardType: TextInputType.number,
                 inputFormatters: [IndianAmountFormatter()],
@@ -487,6 +495,10 @@ class _FixedFormState extends State<FixedForm> {
             Expanded(
               flex: 2,
               child: TextField(
+                // keyboard must not learn payees, names or notes
+                enableIMEPersonalizedLearning: false,
+                enableSuggestions: false,
+                autocorrect: false,
                 controller: _day,
                 keyboardType: TextInputType.number,
                 inputFormatters: [

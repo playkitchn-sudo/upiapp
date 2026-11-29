@@ -178,6 +178,10 @@ class _CategorizeSectionState extends State<CategorizeSection> {
                       Expanded(
                         child: _naming
                             ? TextField(
+                                // keyboard must not learn payees, names or notes
+                                enableIMEPersonalizedLearning: false,
+                                enableSuggestions: false,
+                                autocorrect: false,
                                 controller: _name,
                                 autofocus: true,
                                 maxLength: 30,

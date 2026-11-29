@@ -267,4 +267,28 @@ void main() {
     expect(s.txns.first.kind, TxKind.adjustIn);
     expect(st.incomeIn(s.txns, s.monthIndex), 0);
   });
+
+  test(
+    'restore refuses unknown columns and keeps device-only settings out',
+    () async {
+      final s = await fresh();
+      await s.recordPayment(draft(s, 25000), success: true);
+      final dump = await s.repo.dump();
+      final bad = {
+        ...dump,
+        'txns': [
+          {...dump['txns']!.first, 'amount) VALUES(1);--': 1},
+        ],
+      };
+      expect(() => s.repo.restore(bad), throwsFormatException);
+      expect((await s.repo.dump())['txns']!.length, 1); // untouched
+      await s.setPending(draft(s, 100));
+      final withPending = await s.repo.dump();
+      await s.setPending(null);
+      await s.repo.restore(withPending);
+      await s.reloadAfterRestore();
+      expect(s.pending, isNull);
+      expect(s.txns.length, 1);
+    },
+  );
 }

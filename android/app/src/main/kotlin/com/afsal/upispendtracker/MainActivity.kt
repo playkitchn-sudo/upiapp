@@ -26,6 +26,9 @@ class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
     private var smsPermissionResult: MethodChannel.Result? = null
 
+    /** Only registered business senders (e.g. JD-CANBNK-S) reach Dart: never texts or OTPs from phone numbers. */
+    private val dlt = Regex("^[A-Z0-9]{2}-[A-Z0-9]*[A-Z][A-Z0-9]*(-[A-Z0-9]{1,2})?$")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // No screenshots, screen recording or recent-apps thumbnail of balances.
@@ -86,7 +89,7 @@ class MainActivity : FlutterActivity() {
         res.success(grants.isNotEmpty() && grants[0] == PackageManager.PERMISSION_GRANTED)
     }
 
-    /** Inbox messages newest first, [limit] of them after skipping [offset]. */
+    /** Inbox messages newest first: looks at [limit] of them after skipping [offset], returns the business-sender ones. */
     private fun readRecent(offset: Int, limit: Int, result: MethodChannel.Result) {
         if (!hasSmsPermission()) return result.error("no_permission", "SMS permission not granted.", null)
         Thread {
@@ -102,10 +105,15 @@ class MainActivity : FlutterActivity() {
                     val a = c.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
                     val b = c.getColumnIndexOrThrow(Telephony.Sms.BODY)
                     val d = c.getColumnIndexOrThrow(Telephony.Sms.DATE)
+                    var scanned = 0
                     if (c.moveToPosition(offset)) {
                         do {
-                            rows.add(mapOf("address" to c.getString(a), "body" to c.getString(b), "date" to c.getLong(d)))
-                        } while (rows.size < limit && c.moveToNext())
+                            scanned++
+                            val addr = c.getString(a)?.uppercase()
+                            if (addr != null && dlt.matches(addr)) {
+                                rows.add(mapOf("address" to addr, "body" to c.getString(b), "date" to c.getLong(d)))
+                            }
+                        } while (scanned < limit && c.moveToNext())
                     }
                 }
                 runOnUiThread { result.success(rows) }
@@ -132,7 +140,10 @@ class MainActivity : FlutterActivity() {
                     val b = c.getColumnIndexOrThrow(Telephony.Sms.BODY)
                     val d = c.getColumnIndexOrThrow(Telephony.Sms.DATE)
                     while (c.moveToNext() && rows.size < 2000) {
-                        rows.add(mapOf("address" to c.getString(a), "body" to c.getString(b), "date" to c.getLong(d)))
+                        val addr = c.getString(a)?.uppercase()
+                        if (addr != null && dlt.matches(addr)) {
+                            rows.add(mapOf("address" to addr, "body" to c.getString(b), "date" to c.getLong(d)))
+                        }
                     }
                 }
                 runOnUiThread { result.success(rows) }

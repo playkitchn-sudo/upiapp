@@ -73,8 +73,16 @@ class Backup {
     } on SecretBoxAuthenticationError {
       throw const BackupError.wrongPassword();
     }
-    final j = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
-    final data = j['data'] as Map<String, dynamic>;
+    final Map<String, dynamic> data;
+    try {
+      final j = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
+      if (j['v'] != 1) throw const BackupError.notBackup();
+      data = j['data'] as Map<String, dynamic>;
+    } on BackupError {
+      rethrow;
+    } catch (_) {
+      throw const BackupError.notBackup();
+    }
     return {
       for (final e in data.entries)
         e.key: [

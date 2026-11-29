@@ -179,7 +179,27 @@ class Repo {
   };
 
   /// Replaces everything with a backup's content, in one transaction.
+  /// Only known tables and columns with plain text/number values are
+  /// accepted, so a crafted file can't inject SQL or odd data. Device-only
+  /// state (an open payment, SMS sync position) is never taken from a file.
+  /// Any problem throws before anything is deleted, or rolls the whole
+  /// transaction back.
   Future<void> restore(Map<String, List<Map<String, Object?>>> data) async {
+    for (final e in data.entries) {
+      final allowed = kBackupColumns[e.key];
+      if (allowed == null) throw const FormatException('Unknown table');
+      for (final row in e.value) {
+        for (final kv in row.entries) {
+          if (!allowed.contains(kv.key)) {
+            throw const FormatException('Unknown column');
+          }
+          final v = kv.value;
+          if (v != null && v is! String && v is! int) {
+            throw const FormatException('Bad value');
+          }
+        }
+      }
+    }
     await db.transaction((tx) async {
       for (final t in const [
         'txns',
@@ -202,9 +222,52 @@ class Repo {
         'txns',
       ]) {
         for (final row in data[t] ?? const []) {
+          if (t == 'settings' && _deviceOnlySettings.contains(row['k'])) {
+            continue;
+          }
           await tx.insert(t, row);
         }
       }
     });
   }
 }
+
+/// Tables and columns a backup file may contain.
+const kBackupColumns = <String, Set<String>>{
+  'accounts': {'id', 'name', 'tail'},
+  'txns': {
+    'id',
+    'account_id',
+    'at',
+    'amount',
+    'kind',
+    'status',
+    'source',
+    'category_id',
+    'sub',
+    'person_id',
+    'payee_vpa',
+    'payee_name',
+    'note',
+    'upi_ref',
+    'upi_txn_id',
+    'raw_response',
+    'fixed_id',
+    'in_source',
+  },
+  'categories': {'id', 'grp', 'name', 'short', 'icon', 'ord', 'hidden'},
+  'people': {'id', 'name'},
+  'payees': {'vpa', 'name', 'kind', 'category_id', 'sub', 'person_id'},
+  'fixed': {
+    'id',
+    'name',
+    'amount',
+    'day',
+    'start_month',
+    'months',
+    'payee_vpa',
+  },
+  'settings': {'k', 'v'},
+};
+
+const _deviceOnlySettings = {'pending', 'sms_synced_to', 'sms_matched'};
