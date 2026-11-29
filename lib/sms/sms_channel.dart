@@ -79,7 +79,11 @@ class SmsChannel {
         return null;
       }
       final found = newestWithBalance(rows);
-      if (found != null) return found;
+      if (found != null) {
+        // Older than a month is too stale to pre-fill a balance.
+        final cutoff = DateTime.now().subtract(const Duration(days: 30));
+        return found.at.isBefore(cutoff) ? null : found;
+      }
       if (rows.length < page) return null;
     }
     return null;
