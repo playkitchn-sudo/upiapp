@@ -59,24 +59,53 @@ class _CategorizeSectionState extends State<CategorizeSection> {
   bool _editing = false;
   bool _naming = false;
   final _name = TextEditingController();
+  final _nameFocus = FocusNode();
+  bool _saving = false;
   int _cascade = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // A typed name is kept as soon as the field loses focus (e.g. the user
+    // moves on to the amount), not only on Done.
+    _nameFocus.addListener(() {
+      if (!_nameFocus.hasFocus && _naming && mounted) {
+        _saveName(AppScope.read(context));
+      }
+    });
+  }
 
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
   Future<void> _saveName(AppState s) async {
+    if (_saving) return;
+    _saving = true;
+    try {
+      await _saveNameNow(s);
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<void> _saveNameNow(AppState s) async {
     final n = _name.text.trim();
     if (n.isEmpty) {
-      setState(() => _naming = false);
+      if (mounted) setState(() => _naming = false);
       return;
     }
     final v = widget.value;
     switch (v.kind) {
       case TxKind.lent:
-        final p = await s.addPerson(n);
+        final p =
+            s.people
+                .where((x) => x.name.toLowerCase() == n.toLowerCase())
+                .firstOrNull ??
+            await s.addPerson(n);
         widget.onChanged(v.copyWith(personId: p.id));
       case TxKind.investment:
         final c = await s.addCategory(CatGroup.investment, n);
@@ -86,6 +115,7 @@ class _CategorizeSectionState extends State<CategorizeSection> {
         widget.onChanged(v.copyWith(categoryId: c.id));
     }
     _name.clear();
+    if (!mounted) return;
     setState(() {
       _naming = false;
       _editing = false;
@@ -201,6 +231,7 @@ class _CategorizeSectionState extends State<CategorizeSection> {
                                 enableSuggestions: false,
                                 autocorrect: false,
                                 controller: _name,
+                                focusNode: _nameFocus,
                                 autofocus: true,
                                 maxLength: 30,
                                 textCapitalization: TextCapitalization.words,

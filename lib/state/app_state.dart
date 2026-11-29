@@ -129,6 +129,14 @@ class AppState extends ChangeNotifier {
   /// Monthly spend limit in paise, or null when none is set.
   int? get budget => int.tryParse(_s['budget'] ?? '');
   bool get smsEnabled => _s['sms_enabled'] == '1';
+
+  /// Package of the UPI app payments open in, or null for the default.
+  String? get upiApp => _s['upi_app'];
+  Future<void> setUpiApp(String? package) async {
+    await _set('upi_app', package);
+    notifyListeners();
+  }
+
   String? get accountTail => _s['account_tail'];
 
   Future<void> _setBalance(int paise, {DateTime? at}) async {

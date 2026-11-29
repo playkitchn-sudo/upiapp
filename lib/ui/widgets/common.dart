@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../state/app_state.dart';
+import '../profile/profile_screen.dart';
+
 import '../../theme/tokens.dart';
 import 'icons.dart';
 
@@ -200,6 +203,30 @@ class PzLogoRow extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Text('Pause', style: fraunces(20, c: Colors.white)),
+          const Spacer(),
+          if (AppScope.of(context).setupDone)
+            Semantics(
+              button: true,
+              label: 'Profile',
+              child: GestureDetector(
+                key: const ValueKey('profile'),
+                onTap: () =>
+                    Navigator.of(context).push(pzRoute(const ProfileScreen())),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white70, width: 1.5),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    PzAvatar.initials(AppScope.of(context).name),
+                    style: inter(13, w: FontWeight.w600, c: Colors.white),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

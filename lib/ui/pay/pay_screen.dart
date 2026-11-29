@@ -148,7 +148,11 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     final s = AppScope.read(context);
     final req =
         widget.args.request ?? UpiPayRequest.manual(_vpa.text, name: _name);
-    final uri = req.buildUri(amountPaise: amount, note: _note.text);
+    final uri = req.buildUri(
+      amountPaise: amount,
+      note: _note.text,
+      withAmount: false,
+    );
     final draft = PayDraft(
       id: newId(),
       vpa: req.payeeVpa,
@@ -167,7 +171,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     final opened = DateTime.now();
     UpiResponse res;
     try {
-      res = await UpiChannel.pay(uri, package: await _preferredApp());
+      res = await UpiChannel.pay(uri, package: await preferredUpiApp(s));
     } on UpiLaunchException {
       await s.setPending(null);
       _rollBack();
@@ -359,7 +363,8 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
             const SizedBox(width: 8),
             if (_locked)
               Text(inr(widget.args.request!.amountPaise!), style: amountStyle)
-            else
+            else ...[
+              Text('₹', style: amountStyle),
               IntrinsicWidth(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minWidth: 60),
@@ -380,8 +385,6 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
                     decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
-                      prefixText: '₹',
-                      prefixStyle: amountStyle,
                       hintText: '0',
                       hintStyle: amountStyle.copyWith(
                         color: pz.text.withValues(alpha: 0.3),
@@ -390,6 +393,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
                   ),
                 ),
               ),
+            ],
           ],
         ),
       ),
@@ -397,16 +401,19 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
   }
 }
 
-/// BHIM if installed (Afsal's choice), else PhonePe. Never Android's chooser: an unknown app
-/// could take the payment and report a fake success. With neither installed
-/// the launch fails and Pay rolls back.
-Future<String> _preferredApp() async {
+/// The UPI app chosen in Profile if it is still installed, else BHIM, else
+/// PhonePe, else any installed UPI app. Never Android's chooser: an unknown
+/// app could take the payment and report a fake success.
+Future<String> preferredUpiApp(AppState s) async {
   try {
     final apps = (await UpiChannel.installedApps())
         .map((a) => a.package)
-        .toSet();
+        .toList();
+    final chosen = s.upiApp;
+    if (chosen != null && apps.contains(chosen)) return chosen;
     if (apps.contains(UpiApp.bhim.package)) return UpiApp.bhim.package;
     if (apps.contains(UpiApp.phonePe.package)) return UpiApp.phonePe.package;
+    if (apps.isNotEmpty) return apps.first;
   } catch (_) {}
   return UpiApp.bhim.package;
 }

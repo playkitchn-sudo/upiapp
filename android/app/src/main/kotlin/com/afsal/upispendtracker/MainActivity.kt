@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
     private val smsChannelName = "upi_spend_tracker/sms"
     private val requestCode = 4242
     private val smsPermissionCode = 4243
+    private val blockScreenshots = false // set true to block screenshots again
     private val contactCode = 4244
     private var contactResult: MethodChannel.Result? = null
     private var pending: MethodChannel.Result? = null
@@ -35,7 +36,10 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // No screenshots, screen recording or recent-apps thumbnail of balances.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        // Off for now so Afsal can take screenshots while testing (Nov 29).
+        if (blockScreenshots) {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -197,9 +201,9 @@ class MainActivity : FlutterActivity() {
             result.error("bad_uri", "Not a UPI payment link.", null)
             return
         }
-        // Only a named UPI app (PhonePe or BHIM), never a chooser.
-        if (pkg != "com.phonepe.app" && pkg != "in.org.npci.upiapp") {
-            result.error("bad_app", "Only PhonePe or BHIM.", null)
+        // Only a named, installed UPI app, never Android's chooser.
+        if (pkg.isNullOrEmpty() || installedUpiApps().none { it["package"] == pkg }) {
+            result.error("bad_app", "Not an installed UPI app.", null)
             return
         }
         val launch = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(pkg)

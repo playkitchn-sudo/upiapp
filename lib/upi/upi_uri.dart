@@ -164,15 +164,19 @@ class UpiPayRequest {
   /// Builds the outgoing link. [amountPaise] must be given when the code did
   /// not lock one. A user [note] is only added when the code is not signed,
   /// since changing a signed code makes the UPI app reject it.
-  String buildUri({int? amountPaise, String? note}) {
+  /// [withAmount] false leaves the amount out of the link so it is typed in
+  /// the UPI app (Afsal, Nov 29); an amount fixed by the QR itself is always
+  /// kept.
+  String buildUri({int? amountPaise, String? note, bool withAmount = true}) {
     final amt = this.amountPaise ?? amountPaise;
-    if (amt == null || amt <= 0) {
+    final sendAmount = withAmount || this.amountPaise != null;
+    if (sendAmount && (amt == null || amt <= 0)) {
       throw ArgumentError('An amount is required.');
     }
     final values = <String, String>{...extra};
     values['pa'] = payeeVpa;
     if (payeeName != null) values['pn'] = payeeName!;
-    values['am'] = paiseToRupeeString(amt);
+    if (sendAmount) values['am'] = paiseToRupeeString(amt!);
     values['cu'] = 'INR';
     final userNote = note?.trim();
     if (isSigned) {
