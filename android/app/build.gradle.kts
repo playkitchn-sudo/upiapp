@@ -51,7 +51,11 @@ android {
 
     // Compress native libraries inside the APK: a much smaller download.
     packaging {
-        jniLibs { useLegacyPackaging = true }
+        jniLibs {
+            useLegacyPackaging = true
+            // Sideloaded on 64-bit phones only: plugins ship other ABIs too.
+            excludes += setOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
+        }
     }
 
     signingConfigs {
@@ -73,8 +77,6 @@ android {
                 signingConfigs.getByName("release") else null
             isMinifyEnabled = false // R8 can strip ML Kit classes used by the scanner; revisit with keep rules
             isShrinkResources = false
-            // Sideloaded on 64-bit phones only: drop other ABIs' native libs.
-            ndk { abiFilters += "arm64-v8a" }
         }
     }
 }
