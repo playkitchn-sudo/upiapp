@@ -1,0 +1,262 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+
+import '../../theme/tokens.dart';
+import '../../upi/upi_uri.dart';
+import '../widgets/icons.dart';
+
+/// The 300 px camera window that grows in the middle of Home. Gold corners,
+/// a sweeping line and a small torch. On a UPI code the corners merge into
+/// one glowing gold border and Pay opens by itself (~0.75 s).
+class ScannerWindow extends StatefulWidget {
+  const ScannerWindow({super.key, required this.onFound, this.camera = true});
+  final ValueChanged<UpiPayRequest> onFound;
+
+  /// Off in widget tests, where there is no camera.
+  final bool camera;
+
+  @override
+  State<ScannerWindow> createState() => _ScannerWindowState();
+}
+
+class _ScannerWindowState extends State<ScannerWindow>
+    with TickerProviderStateMixin {
+  MobileScannerController? _cam;
+  late final AnimationController _in = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  )..forward();
+  late final AnimationController _sweep = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  )..repeat();
+  late final AnimationController _ring = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 450),
+  );
+  bool _found = false;
+  bool _torch = false;
+  String? _error;
+  String? _lastBad;
+  Timer? _go;
+  Timer? _errTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.camera) {
+      _cam = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+    }
+  }
+
+  @override
+  void dispose() {
+    _go?.cancel();
+    _errTimer?.cancel();
+    _cam?.dispose();
+    _in.dispose();
+    _sweep.dispose();
+    _ring.dispose();
+    super.dispose();
+  }
+
+  void _detect(BarcodeCapture cap) {
+    if (_found) return;
+    for (final b in cap.barcodes) {
+      final raw = b.rawValue;
+      if (raw == null) continue;
+      try {
+        final req = UpiPayRequest.parse(raw);
+        setState(() {
+          _found = true;
+          _error = null;
+        });
+        _ring.forward();
+        _go = Timer(
+          const Duration(milliseconds: 750),
+          () => widget.onFound(req),
+        );
+        return;
+      } on UpiParseException catch (e) {
+        if (raw == _lastBad) continue;
+        _lastBad = raw;
+        setState(() => _error = e.message);
+        _errTimer?.cancel();
+        _errTimer = Timer(const Duration(seconds: 2), () {
+          if (mounted) setState(() => _error = null);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pz = Pz.of(context);
+    return AnimatedBuilder(
+      animation: Listenable.merge([_in, _ring]),
+      builder: (_, _) {
+        final t = const Cubic(0.2, 0.9, 0.25, 1).transform(_in.value);
+        final ring = _ring.value;
+        final radius = 150 - 122 * t;
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, 300 * (1 - t)),
+            child: Transform.scale(
+              scale: (0.2 + 0.8 * t) * (_found ? 1 + 0.03 * ring : 1),
+              alignment: Alignment.bottomCenter,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 300,
+                    height: 300,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(radius),
+                      color: Colors.black,
+                      boxShadow: [
+                        BoxShadow(
+                          color: _found
+                              ? pz.goldText.withValues(alpha: 0.35 + 0.4 * ring)
+                              : Colors.black.withValues(alpha: 0.25),
+                          blurRadius: _found ? 28 + 40 * ring : 40,
+                          spreadRadius: _found ? 4 * ring : 0,
+                          offset: Offset(0, _found ? 0 : 24),
+                        ),
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (_cam != null)
+                          MobileScanner(controller: _cam, onDetect: _detect),
+                        AnimatedOpacity(
+                          opacity: _found ? 0 : 1,
+                          duration: const Duration(milliseconds: 200),
+                          child: CustomPaint(painter: _Corners(pz.goldText)),
+                        ),
+                        if (!_found)
+                          AnimatedBuilder(
+                            animation: _sweep,
+                            builder: (_, _) {
+                              final v = Curves.easeInOut.transform(
+                                _sweep.value < 0.5
+                                    ? _sweep.value * 2
+                                    : (1 - _sweep.value) * 2,
+                              );
+                              return Positioned(
+                                left: 40,
+                                right: 40,
+                                top: 60 + 178 * v,
+                                child: Container(
+                                  height: 2,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        pz.goldText.withValues(alpha: 0),
+                                        pz.goldText,
+                                        pz.goldText.withValues(alpha: 0),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        if (_found)
+                          Opacity(
+                            opacity: ring.clamp(0, 1),
+                            child: Transform.scale(
+                              scale: 1.12 - 0.12 * ring,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(radius),
+                                  border: Border.all(
+                                    color: pz.goldText,
+                                    width: 3,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        Positioned(
+                          top: 12,
+                          left: 0,
+                          right: 0,
+                          child: AnimatedOpacity(
+                            opacity: _found ? 0 : 1,
+                            duration: const Duration(milliseconds: 200),
+                            child: Center(
+                              child: IconButton(
+                                tooltip: 'Torch',
+                                onPressed: () {
+                                  _cam?.toggleTorch();
+                                  setState(() => _torch = !_torch);
+                                },
+                                icon: PzIcon(
+                                  PzIcons.torch,
+                                  size: 20,
+                                  color: _torch ? pz.goldText : Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 20,
+                    child: AnimatedOpacity(
+                      opacity: _error == null ? 0 : 1,
+                      duration: const Duration(milliseconds: 200),
+                      child: Text(
+                        _error ?? '',
+                        style: inter(14, w: FontWeight.w600, c: pz.accentInk),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Corners extends CustomPainter {
+  _Corners(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    const inset = 36.0, len = 34.0, r = 12.0;
+    void corner(Offset o, double dx, double dy) {
+      final path = Path()
+        ..moveTo(o.dx, o.dy + dy * len)
+        ..lineTo(o.dx, o.dy + dy * r)
+        ..quadraticBezierTo(o.dx, o.dy, o.dx + dx * r, o.dy)
+        ..lineTo(o.dx + dx * len, o.dy);
+      canvas.drawPath(path, p);
+    }
+
+    corner(const Offset(inset, inset), 1, 1);
+    corner(Offset(s.width - inset, inset), -1, 1);
+    corner(Offset(inset, s.height - inset), 1, -1);
+    corner(Offset(s.width - inset, s.height - inset), -1, -1);
+  }
+
+  @override
+  bool shouldRepaint(_Corners o) => o.color != color;
+}

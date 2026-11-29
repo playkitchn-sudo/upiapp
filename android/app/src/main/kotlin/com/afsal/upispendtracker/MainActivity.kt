@@ -1,22 +1,36 @@
 package com.afsal.upispendtracker
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.provider.Telephony
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
  * Hands a upi://pay link to one UPI app and returns whatever it sends back.
- * The app never moves money itself.
+ * The app never moves money itself. Also reads bank alerts from the SMS
+ * inbox (on the phone only) when the build allows it.
  */
 class MainActivity : FlutterActivity() {
     private val channelName = "upi_spend_tracker/upi"
+    private val smsChannelName = "upi_spend_tracker/sms"
     private val requestCode = 4242
+    private val smsPermissionCode = 4243
     private var pending: MethodChannel.Result? = null
+    private var smsPermissionResult: MethodChannel.Result? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // No screenshots, screen recording or recent-apps thumbnail of balances.
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -32,6 +46,66 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, smsChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "available" -> result.success(BuildConfig.SMS_ENABLED)
+                    "hasPermission" -> result.success(hasSmsPermission())
+                    "requestPermission" -> requestSmsPermission(result)
+                    "read" -> {
+                        val since = call.argument<Number>("since")?.toLong() ?: 0L
+                        readSms(since, result)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun hasSmsPermission(): Boolean =
+        BuildConfig.SMS_ENABLED &&
+            checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestSmsPermission(result: MethodChannel.Result) {
+        if (!BuildConfig.SMS_ENABLED) return result.success(false)
+        if (hasSmsPermission()) return result.success(true)
+        if (smsPermissionResult != null) return result.error("busy", "Already asking.", null)
+        smsPermissionResult = result
+        requestPermissions(arrayOf(Manifest.permission.READ_SMS), smsPermissionCode)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, grants)
+        if (code != smsPermissionCode) return
+        val res = smsPermissionResult ?: return
+        smsPermissionResult = null
+        res.success(grants.isNotEmpty() && grants[0] == PackageManager.PERMISSION_GRANTED)
+    }
+
+    /** Inbox messages newer than [since] (ms). Bodies stay on the phone. */
+    private fun readSms(since: Long, result: MethodChannel.Result) {
+        if (!hasSmsPermission()) return result.error("no_permission", "SMS permission not granted.", null)
+        Thread {
+            try {
+                val rows = ArrayList<Map<String, Any?>>()
+                contentResolver.query(
+                    Telephony.Sms.Inbox.CONTENT_URI,
+                    arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+                    "${Telephony.Sms.DATE} > ?",
+                    arrayOf(since.toString()),
+                    "${Telephony.Sms.DATE} ASC",
+                )?.use { c ->
+                    val a = c.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
+                    val b = c.getColumnIndexOrThrow(Telephony.Sms.BODY)
+                    val d = c.getColumnIndexOrThrow(Telephony.Sms.DATE)
+                    while (c.moveToNext() && rows.size < 2000) {
+                        rows.add(mapOf("address" to c.getString(a), "body" to c.getString(b), "date" to c.getLong(d)))
+                    }
+                }
+                runOnUiThread { result.success(rows) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("read_failed", e.message, null) }
+            }
+        }.start()
     }
 
     private fun upiIntent(): Intent =

@@ -1,8 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- READ_SMS, or a harmless placeholder when built with -Ppause.sms=false. -->
+    <uses-permission android:name="${smsPermission}"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
-        android:label="UPI Spend Tracker"
+        android:label="Pause"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

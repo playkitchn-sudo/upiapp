@@ -1,0 +1,190 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:upispendtracker/data/db.dart';
+import 'package:upispendtracker/data/models.dart';
+import 'package:upispendtracker/sms/bank_sms_parser.dart';
+import 'package:upispendtracker/state/app_state.dart';
+
+late DateTime clock;
+
+Future<AppState> fresh() async {
+  sqfliteFfiInit();
+  final db = await databaseFactoryFfi.openDatabase(
+    '${Directory.systemTemp.createTempSync('pz').path}/t.db',
+    options: OpenDatabaseOptions(
+      version: 1,
+      onCreate: (db, _) => createSchema(db),
+    ),
+  );
+  final s = AppState(Repo(db), clock: () => clock);
+  await s.load();
+  await s.completeSetup(
+    name: 'Afsal',
+    balancePaise: 1845000,
+    budgetPaise: 1000000,
+    sms: true,
+    fixedItems: [],
+  );
+  return s;
+}
+
+PayDraft draft(
+  AppState s,
+  int paise, {
+  TxKind kind = TxKind.expense,
+  String cat = 'food',
+  String vpa = 'tea@oksbi',
+}) => PayDraft(
+  id: newId(),
+  vpa: vpa,
+  name: 'Sharma Tea',
+  amountPaise: paise,
+  kind: kind,
+  source: TxSource.scan,
+  startedAt: s.now,
+  categoryId: cat,
+);
+
+void main() {
+  setUp(() => clock = DateTime(2026, 11, 16, 10));
+
+  test('expense lowers balance and budget; failed moves nothing', () async {
+    final s = await fresh();
+    await s.recordPayment(draft(s, 65000), success: true);
+    expect(s.balance, 1845000 - 65000);
+    expect(s.budgetLeft, 1000000 - 65000);
+    await s.recordPayment(draft(s, 99900), success: false);
+    expect(s.balance, 1845000 - 65000);
+    expect(s.txns.first.status, TxStatus.failed);
+    expect(s.daysLeft, 15);
+  });
+
+  test(
+    'investment and lent lower balance but not budget; repayment reduces owed',
+    () async {
+      final s = await fresh();
+      final p = await s.addPerson('Rahul');
+      await s.recordPayment(
+        draft(s, 500000, kind: TxKind.investment)..toString(),
+        success: true,
+      );
+      final lent = PayDraft(
+        id: newId(),
+        vpa: 'rahul@ybl',
+        name: 'Rahul',
+        amountPaise: 150000,
+        kind: TxKind.lent,
+        source: TxSource.scan,
+        startedAt: s.now,
+        personId: p.id,
+      );
+      await s.recordPayment(lent, success: true);
+      expect(s.spentThisMonth, 0);
+      expect(s.investedThisMonth, 500000);
+      expect(s.owedTotal, 150000);
+      await s.addMoney(50000, repaidBy: p.id);
+      expect(s.owedTotal, 100000);
+      expect(s.balance, 1845000 - 500000 - 150000 + 50000);
+    },
+  );
+
+  test('payee memory pre-selects the last type and category', () async {
+    final s = await fresh();
+    await s.recordPayment(draft(s, 4000, cat: 'transport'), success: true);
+    expect(s.payees['tea@oksbi']!.categoryId, 'transport');
+    await s.updatePayment(s.txns.first, categoryId: 'food');
+    expect(s.payees['tea@oksbi']!.categoryId, 'food');
+  });
+
+  test('correct: spent counts in budget, just fix does not', () async {
+    final s = await fresh();
+    await s.correctBalance(1790000, CorrectMode.spent, categoryId: 'shopping');
+    expect(s.balance, 1790000);
+    expect(s.spentThisMonth, 55000);
+    await s.correctBalance(1800000, CorrectMode.justFix);
+    expect(s.balance, 1800000);
+    expect(s.spentThisMonth, 55000);
+    expect(s.txns.first.kind, TxKind.adjustIn);
+  });
+
+  test(
+    'fixed costs count only once paid, and end after their months',
+    () async {
+      final s = await fresh();
+      final f = FixedItem(
+        id: newId(),
+        name: 'Rent',
+        amountPaise: 1200000,
+        day: 5,
+        startMonth: s.monthIndex,
+        months: 2,
+      );
+      await s.putFixed(f);
+      expect(s.fixedThisMonth().single.paid, isNull);
+      expect(s.spentThisMonth, 0);
+      await s.recordPayment(
+        PayDraft(
+          id: newId(),
+          vpa: 'owner@ybl',
+          name: 'Rent',
+          amountPaise: 1200000,
+          kind: TxKind.expense,
+          source: TxSource.fixed,
+          startedAt: s.now,
+          categoryId: 'bills',
+          fixedId: f.id,
+        ),
+        success: true,
+      );
+      expect(s.fixedThisMonth().single.paid, isNotNull);
+      expect(s.spentThisMonth, 1200000);
+      expect(f.payeeVpa, 'owner@ybl');
+      expect(s.fixedThisMonth(s.monthIndex + 1).length, 1);
+      expect(s.fixedThisMonth(s.monthIndex + 2), isEmpty);
+    },
+  );
+
+  test('SMS: matching debit not counted twice; outside payment added; Avl Bal wins', () async {
+    final s = await fresh();
+    await s.recordPayment(draft(s, 25000), success: true);
+    BankSms sms(SmsDirection d, int p, int min, {int? bal}) => BankSms(
+      direction: d,
+      amountPaise: p,
+      at: clock.add(Duration(minutes: min)),
+      sender: 'VM-HDFCBK',
+      balancePaise: bal,
+      accountTail: '1234',
+    );
+    var added = await s.applySms([sms(SmsDirection.debit, 25000, 1)]);
+    expect(added, 0);
+    expect(s.balance, 1845000 - 25000);
+    added = await s.applySms([sms(SmsDirection.debit, 40000, 5)]);
+    expect(added, 1);
+    expect(s.balance, 1845000 - 65000);
+    expect(s.txns.first.source, TxSource.sms);
+    await s.applySms([sms(SmsDirection.credit, 100000, 9, bal: 2000000)]);
+    expect(s.balance, 2000000);
+    // Re-reading old messages does nothing.
+    added = await s.applySms([sms(SmsDirection.debit, 40000, 5)]);
+    expect(added, 0);
+    // Other account ignored.
+    final other = BankSms(
+      direction: SmsDirection.debit,
+      amountPaise: 999,
+      at: clock.add(const Duration(minutes: 20)),
+      sender: 'VM-HDFCBK',
+      accountTail: '9999',
+    );
+    expect(await s.applySms([other]), 0);
+  });
+
+  test('pending draft survives as a setting', () async {
+    final s = await fresh();
+    await s.setPending(draft(s, 100));
+    expect(s.pending!.amountPaise, 100);
+    await s.setPending(null);
+    expect(s.pending, isNull);
+  });
+}

@@ -1,0 +1,551 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
+
+import '../data/db.dart';
+import '../data/models.dart';
+import '../logic/stats.dart' as st;
+import '../sms/bank_sms_parser.dart';
+
+const _uuid = Uuid();
+String newId() => _uuid.v4();
+
+/// A payment about to be handed to the UPI app. Saved before the handoff so a
+/// killed app can ask "Did the payment go through?" when it opens again.
+class PayDraft {
+  PayDraft({
+    required this.id,
+    required this.vpa,
+    required this.name,
+    required this.amountPaise,
+    required this.kind,
+    required this.source,
+    required this.startedAt,
+    this.categoryId,
+    this.sub,
+    this.personId,
+    this.note,
+    this.fixedId,
+    this.uri,
+  });
+
+  final String id;
+  final String vpa;
+  final String name;
+  final int amountPaise;
+  final TxKind kind;
+  final TxSource source;
+  final DateTime startedAt;
+  final String? categoryId, sub, personId, note, fixedId, uri;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'vpa': vpa,
+    'name': name,
+    'amount': amountPaise,
+    'kind': kind.name,
+    'source': source.name,
+    'at': startedAt.millisecondsSinceEpoch,
+    'cat': categoryId,
+    'sub': sub,
+    'person': personId,
+    'note': note,
+    'fixed': fixedId,
+  };
+
+  static PayDraft fromJson(Map<String, dynamic> j) => PayDraft(
+    id: j['id'] as String,
+    vpa: j['vpa'] as String,
+    name: j['name'] as String,
+    amountPaise: j['amount'] as int,
+    kind: TxKind.values.byName(j['kind'] as String),
+    source: TxSource.values.byName(j['source'] as String),
+    startedAt: DateTime.fromMillisecondsSinceEpoch(j['at'] as int),
+    categoryId: j['cat'] as String?,
+    sub: j['sub'] as String?,
+    personId: j['person'] as String?,
+    note: j['note'] as String?,
+    fixedId: j['fixed'] as String?,
+  );
+}
+
+/// How Correct records a gap between the app's balance and the bank's.
+enum CorrectMode { spent, received, justFix }
+
+/// All app data in memory, written through to the encrypted database.
+class AppState extends ChangeNotifier {
+  AppState(this.repo, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  final Repo repo;
+  final DateTime Function() _clock;
+  DateTime get now => _clock();
+
+  late List<Txn> txns; // newest first
+  late List<Category> categories;
+  late List<Person> people;
+  late Map<String, Payee> payees;
+  late List<FixedItem> fixed;
+  late Map<String, String> _s;
+  late String accountId;
+
+  Future<void> load() async {
+    final snap = await repo.load();
+    txns = snap.txns;
+    categories = snap.categories;
+    people = snap.people;
+    payees = {for (final p in snap.payees) p.vpa: p};
+    fixed = snap.fixed;
+    _s = snap.settings;
+    if (snap.accounts.isEmpty) {
+      accountId = newId();
+      await repo.putAccount(accountId, 'Bank account', null);
+      await _set('account_id', accountId);
+    } else {
+      accountId = _s['account_id'] ?? snap.accounts.first['id'] as String;
+    }
+    notifyListeners();
+  }
+
+  Future<void> _set(String k, String? v) async {
+    if (v == null) {
+      _s.remove(k);
+    } else {
+      _s[k] = v;
+    }
+    await repo.setSetting(k, v);
+  }
+
+  // ---- settings ----------------------------------------------------------
+
+  bool get setupDone => _s['setup_done'] == '1';
+  String get name => _s['name'] ?? '';
+  int get balance => int.tryParse(_s['balance'] ?? '') ?? 0;
+  DateTime? get balanceAt => _s['balance_at'] == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(int.parse(_s['balance_at']!));
+
+  /// Monthly spend limit in paise, or null when none is set.
+  int? get budget => int.tryParse(_s['budget'] ?? '');
+  bool get smsEnabled => _s['sms_enabled'] == '1';
+  String? get accountTail => _s['account_tail'];
+
+  Future<void> _setBalance(int paise, {DateTime? at}) async {
+    await _set('balance', '$paise');
+    await _set('balance_at', '${(at ?? now).millisecondsSinceEpoch}');
+  }
+
+  Future<void> completeSetup({
+    required String name,
+    required int balancePaise,
+    required int? budgetPaise,
+    required bool sms,
+    required List<FixedItem> fixedItems,
+  }) async {
+    await _set('name', name.trim());
+    await _setBalance(balancePaise);
+    await _set('budget', budgetPaise?.toString());
+    await _set('sms_enabled', sms ? '1' : '0');
+    // Bank SMS from before setup are already in the balance just entered.
+    await _set('sms_synced_to', '${now.millisecondsSinceEpoch}');
+    for (final f in fixedItems) {
+      await repo.putFixed(f);
+    }
+    fixed = [...fixed, ...fixedItems];
+    await _set('setup_done', '1');
+    notifyListeners();
+  }
+
+  Future<void> setBudget(int? paise) async {
+    await _set('budget', paise?.toString());
+    notifyListeners();
+  }
+
+  Future<void> setSmsEnabled(bool on) async {
+    await _set('sms_enabled', on ? '1' : '0');
+    notifyListeners();
+  }
+
+  // ---- derived numbers ---------------------------------------------------
+
+  int get monthIndex => monthIndexOf(now);
+  int spentIn(int mi) => st.spentIn(txns, mi);
+  int get spentThisMonth => spentIn(monthIndex);
+  int? get budgetLeft => budget == null ? null : budget! - spentThisMonth;
+  int get daysLeft => daysInMonth(monthIndex) - now.day + 1;
+  int get investedThisMonth => st.investedIn(txns, monthIndex);
+  Map<String, int> get owed => st.owedByPerson(txns);
+  int get owedTotal => owed.values.fold(0, (a, b) => a + b);
+
+  Category? category(String? id) {
+    if (id == null) return null;
+    for (final c in categories) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  Person? person(String? id) {
+    if (id == null) return null;
+    for (final p in people) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  List<Category> tiles(CatGroup g) =>
+      st.sortedByUse(categories.where((c) => c.group == g), txns, now);
+
+  /// People for the Lent picker: those who owe most first, then the rest.
+  List<Person> get peopleSorted {
+    final o = owed;
+    return [...people]..sort((a, b) => (o[b.id] ?? 0).compareTo(o[a.id] ?? 0));
+  }
+
+  /// Fixed items that apply this month, with whether each is paid.
+  List<({FixedItem item, Txn? paid})> fixedThisMonth([int? mi]) {
+    final m = mi ?? monthIndex;
+    return [
+      for (final f in fixed.where((f) => f.activeIn(m)))
+        (
+          item: f,
+          paid: txns
+              .where(
+                (t) => t.ok && t.fixedId == f.id && monthIndexOf(t.at) == m,
+              )
+              .firstOrNull,
+        ),
+    ]..sort((a, b) => a.item.day.compareTo(b.item.day));
+  }
+
+  // ---- pending handoff ---------------------------------------------------
+
+  PayDraft? get pending => _s['pending'] == null
+      ? null
+      : PayDraft.fromJson(jsonDecode(_s['pending']!) as Map<String, dynamic>);
+
+  Future<void> setPending(PayDraft? d) =>
+      _set('pending', d == null ? null : jsonEncode(d.toJson()));
+
+  // ---- recording ---------------------------------------------------------
+
+  Future<void> _addTxn(Txn t) async {
+    await repo.putTxn(t);
+    txns.insert(0, t);
+    txns.sort((a, b) => b.at.compareTo(a.at));
+    if (t.ok) await _setBalance(balance + t.kind.sign() * t.amountPaise);
+  }
+
+  Future<void> _remember(
+    String vpa,
+    String name,
+    TxKind kind,
+    String? cat,
+    String? sub,
+    String? person,
+  ) async {
+    final p = Payee(
+      vpa: vpa,
+      name: name,
+      kind: kind,
+      categoryId: cat,
+      sub: sub,
+      personId: person,
+    );
+    payees[vpa] = p;
+    await repo.putPayee(p);
+  }
+
+  /// Records the outcome of a UPI handoff. A failed payment is kept (struck
+  /// through in History) but does not move money.
+  Future<Txn> recordPayment(
+    PayDraft d, {
+    required bool success,
+    String? upiRef,
+    String? upiTxnId,
+    String? raw,
+  }) async {
+    final t = Txn(
+      id: d.id,
+      accountId: accountId,
+      at: now,
+      amountPaise: d.amountPaise,
+      kind: d.kind,
+      status: success ? TxStatus.success : TxStatus.failed,
+      source: d.source,
+      categoryId: d.kind == TxKind.expense ? d.categoryId : null,
+      sub: d.kind == TxKind.investment ? d.sub : null,
+      personId: d.kind == TxKind.lent ? d.personId : null,
+      payeeVpa: d.vpa,
+      payeeName: d.name,
+      note: d.note,
+      upiRef: upiRef,
+      upiTxnId: upiTxnId,
+      rawResponse: raw,
+      fixedId: d.fixedId,
+    );
+    await _addTxn(t);
+    await _remember(d.vpa, d.name, d.kind, d.categoryId, d.sub, d.personId);
+    if (d.fixedId != null && success) {
+      final f = fixed.where((x) => x.id == d.fixedId).firstOrNull;
+      if (f != null && f.payeeVpa != d.vpa) {
+        f.payeeVpa = d.vpa;
+        await repo.putFixed(f);
+      }
+    }
+    await setPending(null);
+    notifyListeners();
+    return t;
+  }
+
+  /// Edit payment: changes save as you tap, and update what the app
+  /// remembers for that payee. Balance is unaffected (same amount and money
+  /// direction for expense/investment/lent).
+  Future<void> updatePayment(
+    Txn t, {
+    TxKind? kind,
+    String? categoryId,
+    String? sub,
+    String? personId,
+    String? note,
+  }) async {
+    if (kind != null) t.kind = kind;
+    t.categoryId = t.kind == TxKind.expense
+        ? (categoryId ?? t.categoryId ?? 'misc')
+        : null;
+    t.sub = t.kind == TxKind.investment ? (sub ?? t.sub) : null;
+    t.personId = t.kind == TxKind.lent ? (personId ?? t.personId) : null;
+    if (note != null) t.note = note.trim().isEmpty ? null : note.trim();
+    await repo.putTxn(t);
+    if (t.payeeVpa != null) {
+      await _remember(
+        t.payeeVpa!,
+        t.payeeName ?? t.payeeVpa!,
+        t.kind,
+        t.categoryId,
+        t.sub,
+        t.personId,
+      );
+    }
+    notifyListeners();
+  }
+
+  /// Add money: salary, received, cash, or a repayment from someone.
+  Future<void> addMoney(
+    int paise, {
+    InSource? from,
+    String? repaidBy,
+    String? note,
+  }) async {
+    await _addTxn(
+      Txn(
+        id: newId(),
+        accountId: accountId,
+        at: now,
+        amountPaise: paise,
+        kind: repaidBy != null ? TxKind.repayment : TxKind.moneyIn,
+        inSource: repaidBy != null ? null : (from ?? InSource.received),
+        personId: repaidBy,
+        note: note?.trim().isEmpty ?? true ? null : note!.trim(),
+        payeeName: repaidBy != null ? person(repaidBy)?.name : null,
+      ),
+    );
+    notifyListeners();
+  }
+
+  /// Sets the balance to what the bank shows and records the gap.
+  Future<void> correctBalance(
+    int bankPaise,
+    CorrectMode mode, {
+    String? categoryId,
+  }) async {
+    final gap = bankPaise - balance;
+    if (gap == 0) return;
+    final kind = switch (mode) {
+      CorrectMode.spent => TxKind.expense,
+      CorrectMode.received => TxKind.moneyIn,
+      CorrectMode.justFix => gap < 0 ? TxKind.adjustOut : TxKind.adjustIn,
+    };
+    final t = Txn(
+      id: newId(),
+      accountId: accountId,
+      at: now,
+      amountPaise: gap.abs(),
+      kind: kind,
+      source: TxSource.correction,
+      categoryId: kind == TxKind.expense ? (categoryId ?? 'misc') : null,
+      inSource: kind == TxKind.moneyIn ? InSource.received : null,
+    );
+    await repo.putTxn(t);
+    txns.insert(0, t);
+    await _setBalance(bankPaise);
+    notifyListeners();
+  }
+
+  // ---- categories, people, fixed ----------------------------------------
+
+  Future<Category> addCategory(CatGroup g, String name) async {
+    final maxOrd = categories
+        .where((c) => c.group == g)
+        .fold(-1, (a, c) => c.ord > a ? c.ord : a);
+    final c = Category(
+      id: newId(),
+      group: g,
+      name: name.trim(),
+      icon: 'custom',
+      ord: maxOrd + 1,
+    );
+    categories.add(c);
+    await repo.putCategory(c);
+    notifyListeners();
+    return c;
+  }
+
+  /// Removing hides it, so past payments keep their category.
+  Future<void> hideCategory(Category c) async {
+    if (categories.where((x) => x.group == c.group && !x.hidden).length <= 1)
+      return;
+    c.hidden = true;
+    await repo.putCategory(c);
+    notifyListeners();
+  }
+
+  Future<Person> addPerson(String name) async {
+    final p = Person(id: newId(), name: name.trim());
+    people.add(p);
+    await repo.putPerson(p);
+    notifyListeners();
+    return p;
+  }
+
+  Future<void> putFixed(FixedItem f) async {
+    final i = fixed.indexWhere((x) => x.id == f.id);
+    if (i < 0) {
+      fixed.add(f);
+    } else {
+      fixed[i] = f;
+    }
+    await repo.putFixed(f);
+    notifyListeners();
+  }
+
+  Future<void> deleteFixed(FixedItem f) async {
+    fixed.removeWhere((x) => x.id == f.id);
+    await repo.deleteFixed(f.id);
+    notifyListeners();
+  }
+
+  // ---- bank SMS ----------------------------------------------------------
+
+  DateTime? get smsSyncedTo => _s['sms_synced_to'] == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(int.parse(_s['sms_synced_to']!));
+
+  /// Folds new bank SMS into the app:
+  /// - only the one tracked account (learned from the first SMS naming one);
+  /// - a debit matching an in-app payment (UPI ref, or same amount within
+  ///   3 h) is not counted twice;
+  /// - unmatched debits/credits become transactions (source sms) and move
+  ///   the balance;
+  /// - an "Avl Bal" newer than the current balance replaces it.
+  Future<int> applySms(List<BankSms> messages) async {
+    final sorted = [...messages]..sort((a, b) => a.at.compareTo(b.at));
+    var synced = smsSyncedTo;
+    var added = 0;
+    for (final m in sorted) {
+      if (synced != null && !m.at.isAfter(synced)) continue;
+      synced = m.at;
+      if (m.accountTail != null) {
+        if (accountTail == null) await _set('account_tail', m.accountTail);
+        final a = accountTail!;
+        if (!(a.endsWith(m.accountTail!) || m.accountTail!.endsWith(a)))
+          continue;
+      }
+      final match = m.direction == SmsDirection.debit
+          ? _matchAppPayment(m)
+          : null;
+      final newer = balanceAt == null || m.at.isAfter(balanceAt!);
+      if (match == null) {
+        final t = Txn(
+          id: newId(),
+          accountId: accountId,
+          at: m.at,
+          amountPaise: m.amountPaise,
+          kind: m.direction == SmsDirection.debit
+              ? TxKind.expense
+              : TxKind.moneyIn,
+          source: TxSource.sms,
+          inSource: m.direction == SmsDirection.credit
+              ? InSource.received
+              : null,
+          payeeName: m.counterparty,
+          upiRef: m.upiRef,
+        );
+        await repo.putTxn(t);
+        txns.add(t);
+        added++;
+        if (newer && m.balancePaise == null) {
+          await _setBalance(balance + t.kind.sign() * t.amountPaise, at: m.at);
+        }
+      }
+      if (newer && m.balancePaise != null)
+        await _setBalance(m.balancePaise!, at: m.at);
+    }
+    txns.sort((a, b) => b.at.compareTo(a.at));
+    if (synced != null)
+      await _set('sms_synced_to', '${synced.millisecondsSinceEpoch}');
+    notifyListeners();
+    return added;
+  }
+
+  Txn? _matchAppPayment(BankSms m) {
+    for (final t in txns) {
+      if (!t.ok ||
+          !t.kind.isOut ||
+          t.source == TxSource.sms ||
+          t.source == TxSource.correction)
+        continue;
+      if (m.upiRef != null && (t.upiRef == m.upiRef || t.upiTxnId == m.upiRef))
+        return t;
+    }
+    for (final t in txns) {
+      if (!t.ok ||
+          !t.kind.isOut ||
+          t.source == TxSource.sms ||
+          t.source == TxSource.correction)
+        continue;
+      if (t.amountPaise == m.amountPaise &&
+          t.at.difference(m.at).abs() <= const Duration(hours: 3)) {
+        // Not already matched by an earlier SMS.
+        final used = _s['sms_matched']?.split(',') ?? const [];
+        if (used.contains(t.id)) continue;
+        _set(
+          'sms_matched',
+          [
+            ...used.length > 200 ? used.sublist(used.length - 200) : used,
+            t.id,
+          ].join(','),
+        );
+        return t;
+      }
+    }
+    return null;
+  }
+
+  Future<void> reloadAfterRestore() => load();
+}
+
+/// Gives widgets access to [AppState] and rebuilds them when it changes.
+class AppScope extends InheritedNotifier<AppState> {
+  const AppScope({super.key, required AppState state, required super.child})
+    : super(notifier: state);
+
+  static AppState of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+
+  static AppState read(BuildContext context) =>
+      (context.getElementForInheritedWidgetOfExactType<AppScope>()!.widget
+              as AppScope)
+          .notifier!;
+}

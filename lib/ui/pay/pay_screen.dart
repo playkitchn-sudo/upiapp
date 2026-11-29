@@ -1,0 +1,434 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../../state/app_state.dart';
+import '../../theme/tokens.dart';
+import '../../upi/upi_channel.dart';
+import '../../upi/upi_response.dart';
+import '../../upi/upi_uri.dart';
+import '../widgets/common.dart';
+import 'categorize.dart';
+
+enum PaySource { scan, upiId, payAgain, fixed }
+
+class PayArgs {
+  const PayArgs({
+    required this.source,
+    this.request,
+    this.vpa,
+    this.name,
+    this.amountPaise,
+    this.fixedId,
+  });
+
+  factory PayArgs.fromQr(UpiPayRequest r) =>
+      PayArgs(source: PaySource.scan, request: r);
+
+  final PaySource source;
+
+  /// The scanned code, kept whole so merchant fields (mc, tr, sign) go on.
+  final UpiPayRequest? request;
+  final String? vpa;
+  final String? name;
+
+  /// Pre-filled amount (fixed cost). Only a QR amount is locked.
+  final int? amountPaise;
+  final String? fixedId;
+}
+
+/// Pay: payee and amount, what it is for, then hand-off to the UPI app.
+/// The balance rolls down when Pay is tapped and back up if it doesn't go
+/// through.
+class PayScreen extends StatefulWidget {
+  const PayScreen({super.key, required this.args});
+  final PayArgs args;
+
+  @override
+  State<PayScreen> createState() => _PayScreenState();
+}
+
+class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
+  late final TextEditingController _vpa = TextEditingController(
+    text: widget.args.request?.payeeVpa ?? widget.args.vpa ?? '',
+  );
+  late final TextEditingController _amount = TextEditingController(
+    text: _initialAmount == null ? '' : groupIndian(_initialAmount! ~/ 100),
+  );
+  final _note = TextEditingController();
+  final _amountFocus = FocusNode();
+  late Choice _choice;
+  int? _preview; // balance shown while paying
+  bool _busy = false;
+  Timer? _launch;
+
+  int? get _initialAmount =>
+      widget.args.request?.amountPaise ?? widget.args.amountPaise;
+  bool get _locked => widget.args.request?.amountLocked ?? false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _choice = const Choice(categoryId: 'food');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _applyMemory(_vpa.text);
+      if (_initialAmount == null && _vpa.text.isNotEmpty)
+        _amountFocus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _launch?.cancel();
+    _vpa.dispose();
+    _amount.dispose();
+    _note.dispose();
+    _amountFocus.dispose();
+    super.dispose();
+  }
+
+  /// Pre-select the type and category used last time for this payee.
+  void _applyMemory(String vpa) {
+    final s = AppScope.read(context);
+    final p = s.payees[vpa.trim()];
+    if (p != null) {
+      setState(
+        () => _choice = Choice(
+          kind: p.kind,
+          categoryId: p.categoryId ?? 'food',
+          sub: p.sub,
+          personId: p.personId,
+        ),
+      );
+    } else {
+      final first = s.tiles(CatGroup.expense).firstOrNull;
+      setState(() => _choice = Choice(categoryId: first?.id ?? 'misc'));
+    }
+  }
+
+  String get _name {
+    final s = AppScope.read(context);
+    final v = _vpa.text.trim();
+    return widget.args.request?.payeeName ??
+        widget.args.name ??
+        s.payees[v]?.name ??
+        v.split('@').first;
+  }
+
+  int? get _paise =>
+      _locked ? widget.args.request!.amountPaise : paiseFromField(_amount.text);
+
+  bool get _ready =>
+      !_busy && isValidVpa(_vpa.text) && (_paise ?? 0) > 0 && _choice.complete;
+
+  TxSource get _txSource => switch (widget.args.source) {
+    PaySource.scan => TxSource.scan,
+    PaySource.upiId => TxSource.upiId,
+    PaySource.payAgain => TxSource.payAgain,
+    PaySource.fixed => TxSource.fixed,
+  };
+
+  Future<void> _pay() async {
+    if (!_ready) return;
+    final s = AppScope.read(context);
+    FocusScope.of(context).unfocus();
+    final amount = _paise!;
+    setState(() {
+      _busy = true;
+      _preview = s.balance - amount;
+    });
+    // Let the balance finish rolling, then open the UPI app.
+    _launch = Timer(const Duration(milliseconds: 950), () => _handOff(amount));
+  }
+
+  Future<void> _handOff(int amount) async {
+    final s = AppScope.read(context);
+    final req =
+        widget.args.request ?? UpiPayRequest.manual(_vpa.text, name: _name);
+    final uri = req.buildUri(amountPaise: amount, note: _note.text);
+    final draft = PayDraft(
+      id: newId(),
+      vpa: req.payeeVpa,
+      name: _name,
+      amountPaise: amount,
+      kind: _choice.kind,
+      source: _txSource,
+      startedAt: s.now,
+      categoryId: _choice.categoryId,
+      sub: _choice.sub,
+      personId: _choice.personId,
+      note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+      fixedId: widget.args.fixedId,
+    );
+    await s.setPending(draft);
+    UpiResponse res;
+    try {
+      res = await UpiChannel.pay(uri, package: await _preferredApp());
+    } on UpiLaunchException {
+      await s.setPending(null);
+      _rollBack();
+      return;
+    }
+    if (!mounted) return;
+    var outcome = res.outcome;
+    if (outcome == UpiOutcome.unclear || outcome == UpiOutcome.pending) {
+      final yes = await askDidItGoThrough(context, amount, _name);
+      outcome = yes ? UpiOutcome.success : UpiOutcome.cancelled;
+    }
+    switch (outcome) {
+      case UpiOutcome.success:
+        await s.recordPayment(
+          draft,
+          success: true,
+          upiRef: res.approvalRef ?? res.txnRef,
+          upiTxnId: res.txnId,
+          raw: res.raw,
+        );
+        if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+      case UpiOutcome.failure:
+        await s.recordPayment(
+          draft,
+          success: false,
+          upiTxnId: res.txnId,
+          raw: res.raw,
+        );
+        _rollBack();
+      default:
+        await s.setPending(null);
+        _rollBack();
+    }
+  }
+
+  void _rollBack() {
+    if (!mounted) return;
+    setState(() {
+      _preview = null;
+      _busy = false;
+    });
+  }
+
+  void _cancel() {
+    if (_busy && _launch?.isActive == true) {
+      _launch!.cancel();
+      _rollBack();
+      return;
+    }
+    Navigator.maybePop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final pz = Pz.of(context);
+    final paise = _paise;
+    final canEditVpa =
+        widget.args.request == null && widget.args.source == PaySource.upiId;
+
+    return PopScope(
+      canPop: !_busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _cancel();
+      },
+      child: Scaffold(
+        backgroundColor: pz.ground,
+        body: Column(
+          children: [
+            PzHeader(
+              balance: _preview ?? s.balance,
+              leading: PzBackRow(onBack: _cancel, onCancel: _cancel),
+            ),
+            Expanded(
+              child: PzRise(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                  children: [
+                    _payeeCard(pz, canEditVpa),
+                    const SizedBox(height: 12),
+                    CategorizeSection(
+                      value: _choice,
+                      onChanged: (c) => setState(() => _choice = c),
+                    ),
+                    const SizedBox(height: 12),
+                    NoteField(controller: _note),
+                    const SizedBox(height: 20),
+                    PzPrimaryButton(
+                      onPressed: _ready ? _pay : null,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          const Text('Pay '),
+                          if (paise != null && paise > 0)
+                            Text(
+                              inr(paise),
+                              style: inter(
+                                24,
+                                w: FontWeight.w600,
+                                c: Colors.white,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: Text(
+                        'Opens UPI app',
+                        style: inter(12, c: pz.muted),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _payeeCard(Pz pz, bool canEditVpa) {
+    final amountStyle = inter(30, w: FontWeight.w600, c: pz.text, ls: -0.5);
+    final name = _vpa.text.isEmpty ? '' : _name;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 430),
+      curve: Interval(0.18, 1, curve: pzOut),
+      builder: (_, t, c) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, -10 * (1 - t)), child: c),
+      ),
+      child: PzCard(
+        padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+        child: Row(
+          children: [
+            PzAvatar(name.isEmpty ? '@' : name, size: 44, ring: true),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (name.isNotEmpty)
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: inter(16, w: FontWeight.w600, c: pz.text),
+                    ),
+                  canEditVpa
+                      ? TextField(
+                          controller: _vpa,
+                          autofocus: _vpa.text.isEmpty,
+                          keyboardType: TextInputType.emailAddress,
+                          autocorrect: false,
+                          style: inter(13, c: pz.muted),
+                          onChanged: (v) {
+                            if (isValidVpa(v)) _applyMemory(v);
+                            setState(() {});
+                          },
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            border: InputBorder.none,
+                            hintText: 'UPI ID',
+                            hintStyle: inter(15, c: pz.muted),
+                          ),
+                        )
+                      : Text(
+                          _vpa.text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: inter(13, c: pz.muted),
+                        ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (_locked)
+              Text(inr(widget.args.request!.amountPaise!), style: amountStyle)
+            else
+              IntrinsicWidth(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 60),
+                  child: TextField(
+                    controller: _amount,
+                    focusNode: _amountFocus,
+                    keyboardType: TextInputType.number,
+                    textAlign: TextAlign.right,
+                    inputFormatters: [IndianAmountFormatter()],
+                    style: amountStyle,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      prefixText: '₹',
+                      prefixStyle: amountStyle,
+                      hintText: '0',
+                      hintStyle: amountStyle.copyWith(
+                        color: pz.text.withValues(alpha: 0.3),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// PhonePe if installed, else BHIM, else Android's chooser.
+Future<String?> _preferredApp() async {
+  try {
+    final apps = (await UpiChannel.installedApps())
+        .map((a) => a.package)
+        .toSet();
+    if (apps.contains(UpiApp.phonePe.package)) return UpiApp.phonePe.package;
+    if (apps.contains(UpiApp.bhim.package)) return UpiApp.bhim.package;
+  } catch (_) {}
+  return null;
+}
+
+/// "Did the payment go through?" when the UPI app gives no clear answer, or
+/// the app was closed during the handoff.
+Future<bool> askDidItGoThrough(
+  BuildContext context,
+  int paise,
+  String name,
+) async {
+  final pz = Pz.of(context);
+  final yes = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => AlertDialog(
+      backgroundColor: pz.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      title: Text(
+        'Did the payment go through?',
+        style: inter(17, w: FontWeight.w600, c: pz.text),
+      ),
+      content: Text('${inr(paise)} · $name', style: inter(15, c: pz.muted)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c, false),
+          child: Text(
+            'No',
+            style: inter(15, w: FontWeight.w600, c: pz.muted),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(c, true),
+          child: Text(
+            'Yes',
+            style: inter(15, w: FontWeight.w600, c: pz.accentInk),
+          ),
+        ),
+      ],
+    ),
+  );
+  return yes ?? false;
+}

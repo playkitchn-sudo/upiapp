@@ -1,17 +1,21 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-import java.util.Properties
-import java.io.FileInputStream
-
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+
+// Bank SMS reading. On by default for builds we install ourselves; build the
+// Play Store version with -Ppause.sms=false (no READ_SMS in the manifest).
+val smsEnabled = (project.findProperty("pause.sms") as String?)?.toBoolean() ?: true
 
 android {
     namespace = "com.afsal.upispendtracker"
@@ -28,7 +32,7 @@ android {
         applicationId = "com.afsal.upispendtracker"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(24, flutter.minSdkVersion) // secure storage needs 24+
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -36,6 +40,13 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        buildConfigField("boolean", "SMS_ENABLED", smsEnabled.toString())
+        manifestPlaceholders["smsPermission"] =
+            if (smsEnabled) "android.permission.READ_SMS" else "com.afsal.upispendtracker.NO_SMS"
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {

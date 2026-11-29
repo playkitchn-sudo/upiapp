@@ -1,0 +1,263 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../../logic/stats.dart' as st;
+import '../../state/app_state.dart';
+import '../../theme/tokens.dart';
+import '../home/home_screen.dart';
+import '../widgets/common.dart';
+import '../widgets/icons.dart';
+
+/// Invested: month switcher, total, split by kind, payments by day.
+/// Investments come only from the Investment type on Pay.
+class InvestedScreen extends StatefulWidget {
+  const InvestedScreen({super.key});
+
+  @override
+  State<InvestedScreen> createState() => _InvestedScreenState();
+}
+
+class _InvestedScreenState extends State<InvestedScreen> {
+  int? _mi;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final pz = Pz.of(context);
+    final cur = s.monthIndex;
+    final first = s.txns.isEmpty
+        ? cur
+        : s.txns.map((t) => monthIndexOf(t.at)).reduce(math.min);
+    final mi = (_mi ?? cur).clamp(first, cur);
+    final list = st
+        .inMonth(s.txns, mi)
+        .where((t) => t.kind == TxKind.investment)
+        .toList();
+    final total = st.sumOf(list);
+    final byKind = <String, int>{};
+    for (final t in list) {
+      byKind[t.sub ?? ''] = (byKind[t.sub ?? ''] ?? 0) + t.amountPaise;
+    }
+    final kinds = s.categories
+        .where((c) => c.group == CatGroup.investment && (byKind[c.id] ?? 0) > 0)
+        .toList();
+    final days = <String, List<Txn>>{};
+    for (final t in list) {
+      days.putIfAbsent(dayLabel(t.at, s.now), () => []).add(t);
+    }
+
+    return Scaffold(
+      backgroundColor: pz.ground,
+      body: Column(
+        children: [
+          PzHeader(
+            balance: s.balance,
+            leading: const PzBackRow(),
+            onBalanceTap: () => HomeScreen.openCorrect(context),
+          ),
+          Expanded(
+            child: PzRise(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                children: [
+                  MonthSwitcher(
+                    mi: mi,
+                    first: first,
+                    current: cur,
+                    onChanged: (m) => setState(() => _mi = m),
+                  ),
+                  const SizedBox(height: 8),
+                  PzCard(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Invested',
+                          style: inter(15, w: FontWeight.w600, c: pz.text),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          inr(total),
+                          style: inter(
+                            32,
+                            w: FontWeight.w600,
+                            c: pz.text,
+                            h: 38,
+                            ls: -0.5,
+                          ),
+                        ),
+                        if (kinds.isNotEmpty) const SizedBox(height: 10),
+                        for (final k in kinds)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        k.name,
+                                        style: inter(14, c: pz.text),
+                                      ),
+                                    ),
+                                    Text(
+                                      inr(byKind[k.id]!),
+                                      style: inter(
+                                        14,
+                                        w: FontWeight.w600,
+                                        c: pz.text,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                LayoutBuilder(
+                                  builder: (_, b) => Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 600,
+                                      ),
+                                      curve: pzEase,
+                                      height: 4,
+                                      width: b.maxWidth * byKind[k.id]! / total,
+                                      color: pz.accent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  for (final e in days.entries) ...[
+                    const SizedBox(height: 14),
+                    PzLabel(
+                      e.key,
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+                    ),
+                    PzCard(
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < e.value.length; i++)
+                            Container(
+                              height: 64,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                border: i == 0
+                                    ? null
+                                    : Border(top: BorderSide(color: pz.line)),
+                              ),
+                              child: Row(
+                                children: [
+                                  PzAvatar(
+                                    e.value[i].payeeName ?? '?',
+                                    size: 38,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          e.value[i].payeeName ??
+                                              e.value[i].payeeVpa ??
+                                              '',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: inter(
+                                            15,
+                                            w: FontWeight.w600,
+                                            c: pz.text,
+                                          ),
+                                        ),
+                                        Text(
+                                          s.category(e.value[i].sub)?.name ??
+                                              '',
+                                          style: inter(12, c: pz.muted),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    inr(e.value[i].amountPaise),
+                                    style: inter(
+                                      15,
+                                      w: FontWeight.w600,
+                                      c: pz.text,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class MonthSwitcher extends StatelessWidget {
+  const MonthSwitcher({
+    super.key,
+    required this.mi,
+    required this.first,
+    required this.current,
+    required this.onChanged,
+  });
+  final int mi, first, current;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final pz = Pz.of(context);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        IconButton(
+          tooltip: 'Previous month',
+          onPressed: mi > first ? () => onChanged(mi - 1) : null,
+          icon: PzIcon(
+            PzIcons.chevronLeft,
+            size: 20,
+            color: mi > first ? pz.text : pz.line,
+          ),
+        ),
+        SizedBox(
+          width: 120,
+          child: Text(
+            monthName(mi, currentMi: current),
+            textAlign: TextAlign.center,
+            style: inter(15, w: FontWeight.w600, c: pz.text, ls: 0.2),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Next month',
+          onPressed: mi < current ? () => onChanged(mi + 1) : null,
+          icon: PzIcon(
+            PzIcons.chevronRight,
+            size: 20,
+            color: mi < current ? pz.text : pz.line,
+          ),
+        ),
+      ],
+    );
+  }
+}
