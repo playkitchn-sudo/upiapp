@@ -161,7 +161,12 @@ class _SetupScreenState extends State<SetupScreen> {
       ),
       _ => PzCard(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const PzLabel(
+              'Fixed monthly costs',
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+            ),
             for (var i = 0; i < _fixed.length; i++)
               Container(
                 height: 56,

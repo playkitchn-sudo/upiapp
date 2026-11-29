@@ -175,68 +175,32 @@ class PzLogoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pz = Pz.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
       child: Row(
         children: [
-          const PzMark(size: 32),
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              '₹',
+              style: fraunces(
+                18,
+                c: pz.header == Pz.dark.header
+                    ? Pz.dark.header
+                    : Pz.light.header,
+              ),
+            ),
+          ),
           const SizedBox(width: 10),
           Text('Pause', style: fraunces(20, c: Colors.white)),
         ],
-      ),
-    );
-  }
-}
-
-/// The Pause mark: a gold coin with two maroon pause bars.
-class PzMark extends StatelessWidget {
-  const PzMark({super.key, this.size = 32});
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    const maroon = Color(0xFF7B1E2C);
-    final u = size / 64; // drawn on the 64-unit grid of pause-mark.svg
-    Widget bar() => Container(
-      width: 7 * u,
-      height: 24 * u,
-      decoration: BoxDecoration(
-        color: maroon,
-        borderRadius: BorderRadius.circular(3.5 * u),
-      ),
-    );
-    return Container(
-      width: 60 * u,
-      height: 60 * u,
-      margin: EdgeInsets.all(2 * u),
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFEED6A0), Color(0xFFC8A15A)],
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Container(
-        width: 51 * u,
-        height: 51 * u,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: maroon.withValues(alpha: 0.28),
-            width: 1.6 * u,
-          ),
-        ),
-        alignment: Alignment.center,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            bar(),
-            SizedBox(width: 5 * u),
-            bar(),
-          ],
-        ),
       ),
     );
   }
