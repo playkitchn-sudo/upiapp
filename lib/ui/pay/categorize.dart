@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../contacts/contact_picker.dart';
 import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
@@ -89,6 +90,23 @@ class _CategorizeSectionState extends State<CategorizeSection> {
       _naming = false;
       _editing = false;
     });
+  }
+
+  /// Lent: pick the person from the phone's contacts; if nothing is picked,
+  /// type the name instead.
+  Future<void> _addPerson(AppState s) async {
+    final name = await ContactPicker.pickName();
+    if (!mounted) return;
+    if (name == null) {
+      setState(() => _naming = true);
+      return;
+    }
+    final existing = s.people
+        .where((p) => p.name.toLowerCase() == name.toLowerCase())
+        .firstOrNull;
+    final p = existing ?? await s.addPerson(name);
+    widget.onChanged(widget.value.copyWith(personId: p.id));
+    setState(() => _cascade++);
   }
 
   @override
@@ -241,18 +259,18 @@ class _CategorizeSectionState extends State<CategorizeSection> {
                 trailing: _editing || (v.kind == TxKind.lent && items.isEmpty)
                     ? AddTile(
                         label: newLabel,
-                        onTap: () => setState(() => _naming = true),
+                        onTap: () => v.kind == TxKind.lent
+                            ? _addPerson(s)
+                            : setState(() => _naming = true),
                       )
                     : AddTile(
                         label: 'Add / Edit',
-                        onTap: () => setState(() {
-                          if (v.kind == TxKind.lent) {
-                            _naming = true;
-                          } else {
-                            _editing = true;
-                            _cascade++;
-                          }
-                        }),
+                        onTap: () => v.kind == TxKind.lent
+                            ? _addPerson(s)
+                            : setState(() {
+                                _editing = true;
+                                _cascade++;
+                              }),
                       ),
               ),
             ],

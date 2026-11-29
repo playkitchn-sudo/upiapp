@@ -25,7 +25,7 @@ class _CorrectScreenState extends State<CorrectScreen> {
   void initState() {
     super.initState();
     final b = AppScope.read(context).balance;
-    _bank = TextEditingController(text: groupIndian(b ~/ 100));
+    _bank = TextEditingController(text: fieldFromPaise(b));
   }
 
   @override

@@ -438,19 +438,29 @@ class PzLabel extends StatelessWidget {
   );
 }
 
-/// Formats digits as Indian-grouped rupees while typing ("1,84,502").
+/// Formats rupees as Indian-grouped while typing ("1,84,502.75"): up to 9
+/// rupee digits and 2 paise digits.
 class IndianAmountFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    var digits = newValue.text
-        .replaceAll(RegExp(r'[^0-9]'), '')
-        .replaceFirst(RegExp(r'^0+(?=\d)'), '');
-    if (digits.length > 9) digits = digits.substring(0, 9);
-    if (digits.isEmpty) return const TextEditingValue();
-    final text = groupIndian(int.parse(digits));
+    final raw = newValue.text.replaceAll(RegExp(r'[^0-9.]'), '');
+    final dot = raw.indexOf('.');
+    var whole = (dot < 0 ? raw : raw.substring(0, dot)).replaceFirst(
+      RegExp(r'^0+(?=\d)'),
+      '',
+    );
+    if (whole.length > 9) whole = whole.substring(0, 9);
+    String? frac;
+    if (dot >= 0) {
+      frac = raw.substring(dot + 1).replaceAll('.', '');
+      if (frac.length > 2) frac = frac.substring(0, 2);
+      if (whole.isEmpty) whole = '0';
+    }
+    if (whole.isEmpty) return const TextEditingValue();
+    final text = groupIndian(int.parse(whole)) + (frac == null ? '' : '.$frac');
     return TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
@@ -460,9 +470,24 @@ class IndianAmountFormatter extends TextInputFormatter {
 
 /// Paise from a field formatted by [IndianAmountFormatter]; null if empty.
 int? paiseFromField(String text) {
-  final d = text.replaceAll(RegExp(r'[^0-9]'), '');
-  if (d.isEmpty) return null;
-  return int.parse(d) * 100;
+  final t = text.replaceAll(RegExp(r'[^0-9.]'), '');
+  if (t.isEmpty || t == '.') return null;
+  final parts = t.split('.');
+  final whole = int.tryParse(parts[0].isEmpty ? '0' : parts[0]);
+  if (whole == null) return null;
+  var paise = 0;
+  if (parts.length > 1 && parts[1].isNotEmpty) {
+    final f = parts[1].length > 2 ? parts[1].substring(0, 2) : parts[1];
+    paise = int.parse(f.padRight(2, '0'));
+  }
+  return whole * 100 + paise;
+}
+
+/// The field text for an amount: "18,450" or "18,450.75".
+String fieldFromPaise(int paise) {
+  final r = groupIndian(paise ~/ 100);
+  final p = paise % 100;
+  return p == 0 ? r : '$r.${p.toString().padLeft(2, '0')}';
 }
 
 /// Big "₹ 0" amount card used by Add money, Correct and Setup.
@@ -507,7 +532,9 @@ class AmountCard extends StatelessWidget {
                   autocorrect: false,
                   controller: controller,
                   autofocus: autofocus,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   inputFormatters: [IndianAmountFormatter()],
                   style: big,
                   onChanged: onChanged,

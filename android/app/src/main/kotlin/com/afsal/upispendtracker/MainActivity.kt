@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.ContactsContract
 import android.provider.Telephony
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -23,6 +24,8 @@ class MainActivity : FlutterActivity() {
     private val smsChannelName = "upi_spend_tracker/sms"
     private val requestCode = 4242
     private val smsPermissionCode = 4243
+    private val contactCode = 4244
+    private var contactResult: MethodChannel.Result? = null
     private var pending: MethodChannel.Result? = null
     private var smsPermissionResult: MethodChannel.Result? = null
 
@@ -47,6 +50,19 @@ class MainActivity : FlutterActivity() {
                         pay(uri, pkg, result)
                     }
                     else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "upi_spend_tracker/contacts")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "pick") return@setMethodCallHandler result.notImplemented()
+                if (contactResult != null) return@setMethodCallHandler result.error("busy", "Already picking.", null)
+                try {
+                    contactResult = result
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI), contactCode)
+                } catch (e: Exception) {
+                    contactResult = null
+                    result.success(null)
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, smsChannelName)
@@ -202,6 +218,20 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(req, resultCode, data)
+        if (req == contactCode) {
+            val res = contactResult ?: return
+            contactResult = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) return res.success(null)
+            // The picker grants read access to this one contact only.
+            val name = try {
+                contentResolver.query(uri, arrayOf(ContactsContract.Contacts.DISPLAY_NAME), null, null, null)
+                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            } catch (e: Exception) {
+                null
+            }
+            return res.success(name)
+        }
         if (req != requestCode) return
         val res = pending ?: return
         pending = null

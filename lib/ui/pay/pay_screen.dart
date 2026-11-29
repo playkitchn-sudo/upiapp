@@ -54,7 +54,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     text: widget.args.request?.payeeVpa ?? widget.args.vpa ?? '',
   );
   late final TextEditingController _amount = TextEditingController(
-    text: _initialAmount == null ? '' : groupIndian(_initialAmount! ~/ 100),
+    text: _initialAmount == null ? '' : fieldFromPaise(_initialAmount!),
   );
   final _note = TextEditingController();
   final _amountFocus = FocusNode();
@@ -370,7 +370,9 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
                     autocorrect: false,
                     controller: _amount,
                     focusNode: _amountFocus,
-                    keyboardType: TextInputType.number,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     textAlign: TextAlign.right,
                     inputFormatters: [IndianAmountFormatter()],
                     style: amountStyle,
@@ -395,7 +397,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
   }
 }
 
-/// PhonePe if installed, else BHIM. Never Android's chooser: an unknown app
+/// BHIM if installed (Afsal's choice), else PhonePe. Never Android's chooser: an unknown app
 /// could take the payment and report a fake success. With neither installed
 /// the launch fails and Pay rolls back.
 Future<String> _preferredApp() async {
@@ -403,10 +405,10 @@ Future<String> _preferredApp() async {
     final apps = (await UpiChannel.installedApps())
         .map((a) => a.package)
         .toSet();
-    if (apps.contains(UpiApp.phonePe.package)) return UpiApp.phonePe.package;
     if (apps.contains(UpiApp.bhim.package)) return UpiApp.bhim.package;
+    if (apps.contains(UpiApp.phonePe.package)) return UpiApp.phonePe.package;
   } catch (_) {}
-  return UpiApp.phonePe.package;
+  return UpiApp.bhim.package;
 }
 
 /// "Did the payment go through?" when the UPI app gives no clear answer, or

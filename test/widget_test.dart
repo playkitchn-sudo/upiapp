@@ -158,4 +158,56 @@ void main() {
     await settle(t);
     expect(t.takeException(), isNull);
   });
+
+  for (final picked in [null, 'Ravi Kumar']) {
+    testWidgets('Lent: add a person (contact picker returns $picked)', (
+      t,
+    ) async {
+      await t.binding.setSurfaceSize(const Size(400, 860));
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('upi_spend_tracker/contacts'),
+            (c) async => picked,
+          );
+      final s = (await t.runAsync(() async {
+        final s = await blank();
+        await s.completeSetup(
+          name: 'A',
+          balancePaise: 100000,
+          budgetPaise: null,
+          sms: false,
+          fixedItems: [],
+        );
+        return s;
+      }))!;
+      await t.pumpWidget(PauseApp(state: s));
+      await settle(t);
+      await t.tap(find.text('Pay UPI ID').first);
+      await settle(t);
+      await t.tap(find.text('Lent'));
+      await settle(t);
+      await t.tap(find.text('New person'));
+      await settle(t);
+      if (picked == null) {
+        final field = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.hintText == 'New person',
+        );
+        expect(field, findsOneWidget);
+        await t.enterText(field, 'Ravi');
+        await t.pump();
+        await t.tap(find.text('Done'));
+        await settle(t);
+      }
+      for (var i = 0; i < 40 && s.people.isEmpty; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await t.pump();
+      }
+      await settle(t);
+      expect(s.people.single.name, picked ?? 'Ravi');
+      expect(find.text(picked ?? 'Ravi'), findsWidgets);
+      expect(t.takeException(), isNull);
+    });
+  }
 }

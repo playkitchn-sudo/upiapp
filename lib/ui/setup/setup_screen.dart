@@ -58,7 +58,7 @@ class _SetupScreenState extends State<SetupScreen> {
       if (b != null && mounted) {
         setState(() {
           _tail = b.accountTail;
-          _balance.text = groupIndian(b.balancePaise! ~/ 100);
+          _balance.text = fieldFromPaise(b.balancePaise!);
         });
       }
     }
@@ -164,7 +164,7 @@ class _SetupScreenState extends State<SetupScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const PzLabel(
-              'Fixed monthly costs',
+              'Fixed monthly expenses',
               padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
             ),
             for (var i = 0; i < _fixed.length; i++)

@@ -419,7 +419,7 @@ class _FixedFormState extends State<FixedForm> {
   late final _amount = TextEditingController(
     text: widget.draft.amountPaise == null
         ? ''
-        : groupIndian(widget.draft.amountPaise! ~/ 100),
+        : fieldFromPaise(widget.draft.amountPaise!),
   );
   late final _day = TextEditingController(
     text: widget.draft.day?.toString() ?? '',
@@ -478,7 +478,9 @@ class _FixedFormState extends State<FixedForm> {
                 enableSuggestions: false,
                 autocorrect: false,
                 controller: _amount,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 inputFormatters: [IndianAmountFormatter()],
                 style: inter(15, c: pz.text),
                 decoration: deco('Amount').copyWith(
