@@ -24,6 +24,7 @@ class _SetupScreenState extends State<SetupScreen> {
   final _budget = TextEditingController();
   bool _sms = false;
   bool _smsAvailable = false;
+  String? _tail; // account named by the bank SMS the balance came from
   final List<FixedItem> _fixed = [];
   final _draft = FixedDraft();
   bool _adding = false;
@@ -54,8 +55,12 @@ class _SetupScreenState extends State<SetupScreen> {
     setState(() => _sms = ok);
     if (ok && _balance.text.isEmpty) {
       final b = await SmsChannel.latestBalance();
-      if (b != null && mounted)
-        setState(() => _balance.text = groupIndian(b ~/ 100));
+      if (b != null && mounted) {
+        setState(() {
+          _tail = b.accountTail;
+          _balance.text = groupIndian(b.balancePaise! ~/ 100);
+        });
+      }
     }
   }
 
@@ -66,6 +71,7 @@ class _SetupScreenState extends State<SetupScreen> {
       balancePaise: paiseFromField(_balance.text) ?? 0,
       budgetPaise: paiseFromField(_budget.text),
       sms: _sms,
+      accountTail: _sms ? _tail : null,
       fixedItems: _fixed,
     );
   }

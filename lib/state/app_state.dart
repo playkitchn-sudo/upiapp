@@ -142,7 +142,9 @@ class AppState extends ChangeNotifier {
     required int? budgetPaise,
     required bool sms,
     required List<FixedItem> fixedItems,
+    String? accountTail,
   }) async {
+    if (accountTail != null) await _set('account_tail', accountTail);
     await _set('name', name.trim());
     await _setBalance(balancePaise);
     await _set('budget', budgetPaise?.toString());

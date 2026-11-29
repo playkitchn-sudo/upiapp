@@ -59,14 +59,46 @@ class SmsChannel {
     return out;
   }
 
-  /// The newest "Avl Bal" figure in the last 30 days, for setup.
-  static Future<int?> latestBalance() async {
-    final list = await readSince(
-      DateTime.now().subtract(const Duration(days: 30)),
-    );
-    for (final m in list.reversed) {
-      if (m.balancePaise != null) return m.balancePaise;
+  /// The newest bank SMS that names an account and its balance. Reads the
+  /// inbox backwards, newest first, a few messages at a time, and stops at
+  /// the first one (at most [maxMessages] looked at).
+  static Future<BankSms?> latestBalance({int maxMessages = 300}) async {
+    const page = 20;
+    for (var offset = 0; offset < maxMessages; offset += page) {
+      final List<dynamic> rows;
+      try {
+        rows =
+            await _ch.invokeListMethod<dynamic>('recent', {
+              'offset': offset,
+              'limit': page,
+            }) ??
+            const [];
+      } on MissingPluginException {
+        return null;
+      } on PlatformException {
+        return null;
+      }
+      final found = newestWithBalance(rows);
+      if (found != null) return found;
+      if (rows.length < page) return null;
     }
     return null;
   }
+}
+
+/// First row (rows are newest first) that is a bank SMS naming an account
+/// and a balance.
+BankSms? newestWithBalance(List<dynamic> rows) {
+  for (final r in rows) {
+    final m = Map<String, dynamic>.from(r as Map);
+    final sms = parseBankSms(
+      m['address'] as String? ?? '',
+      m['body'] as String? ?? '',
+      DateTime.fromMillisecondsSinceEpoch(m['date'] as int),
+    );
+    if (sms != null && sms.accountTail != null && sms.balancePaise != null) {
+      return sms;
+    }
+  }
+  return null;
 }

@@ -52,6 +52,11 @@ class MainActivity : FlutterActivity() {
                     "available" -> result.success(BuildConfig.SMS_ENABLED)
                     "hasPermission" -> result.success(hasSmsPermission())
                     "requestPermission" -> requestSmsPermission(result)
+                    "recent" -> {
+                        val offset = call.argument<Number>("offset")?.toInt() ?: 0
+                        val limit = call.argument<Number>("limit")?.toInt() ?: 20
+                        readRecent(offset, limit, result)
+                    }
                     "read" -> {
                         val since = call.argument<Number>("since")?.toLong() ?: 0L
                         readSms(since, result)
@@ -79,6 +84,35 @@ class MainActivity : FlutterActivity() {
         val res = smsPermissionResult ?: return
         smsPermissionResult = null
         res.success(grants.isNotEmpty() && grants[0] == PackageManager.PERMISSION_GRANTED)
+    }
+
+    /** Inbox messages newest first, [limit] of them after skipping [offset]. */
+    private fun readRecent(offset: Int, limit: Int, result: MethodChannel.Result) {
+        if (!hasSmsPermission()) return result.error("no_permission", "SMS permission not granted.", null)
+        Thread {
+            try {
+                val rows = ArrayList<Map<String, Any?>>()
+                contentResolver.query(
+                    Telephony.Sms.Inbox.CONTENT_URI,
+                    arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+                    null,
+                    null,
+                    "${Telephony.Sms.DATE} DESC",
+                )?.use { c ->
+                    val a = c.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
+                    val b = c.getColumnIndexOrThrow(Telephony.Sms.BODY)
+                    val d = c.getColumnIndexOrThrow(Telephony.Sms.DATE)
+                    if (c.moveToPosition(offset)) {
+                        do {
+                            rows.add(mapOf("address" to c.getString(a), "body" to c.getString(b), "date" to c.getLong(d)))
+                        } while (rows.size < limit && c.moveToNext())
+                    }
+                }
+                runOnUiThread { result.success(rows) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("read_failed", e.message, null) }
+            }
+        }.start()
     }
 
     /** Inbox messages newer than [since] (ms). Bodies stay on the phone. */

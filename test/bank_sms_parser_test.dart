@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:upispendtracker/sms/bank_sms_parser.dart';
+import 'package:upispendtracker/sms/sms_channel.dart';
 
 final t = DateTime(2026, 11, 29, 10, 30);
 
@@ -228,5 +229,30 @@ void main() {
       expect(s.direction, isNull);
       expect(s.balancePaise, 10000000);
     });
+  });
+
+  test('balance lookup takes the newest bank SMS with account and balance', () {
+    final now = DateTime(2026, 11, 29).millisecondsSinceEpoch;
+    final rows = [
+      {'address': 'VM-SWIGGY', 'body': 'Your order is on the way', 'date': now},
+      {
+        'address': 'JD-CANBNK-S',
+        'body': 'Rs.249.00 paid thru A/C XX4417 on 16-7-25 to SHOP, UPI Ref 204500000004.',
+        'date': now - 1,
+      },
+      {
+        'address': 'JD-CANBNK-S',
+        'body': 'Dear Customer, Acct XXXX4417 Dr. INR 153.00 on 27/11/26 to X; UPI: 203800000001; Bal INR 5,58,908.83.',
+        'date': now - 2,
+      },
+      {
+        'address': 'JD-CANBNK-S',
+        'body': 'Dear Customer, Acct XXXX4417 Dr. INR 10.00 on 26/11/26 to Y; UPI: 203800000009; Bal INR 1,00.00.',
+        'date': now - 3,
+      },
+    ];
+    final s = newestWithBalance(rows)!;
+    expect(s.balancePaise, 55890883);
+    expect(s.accountTail, '4417');
   });
 }
