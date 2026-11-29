@@ -66,6 +66,13 @@ void main() {
       await t.tap(find.text('Next'));
       await settle(t);
       await t.tap(find.text('Start'));
+      // Database writes are real I/O; give slow CI machines time.
+      for (var i = 0; i < 100 && !s.setupDone; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await t.pump();
+      }
       await settle(t);
 
       expect(s.setupDone, isTrue);
