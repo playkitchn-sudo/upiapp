@@ -187,4 +187,34 @@ void main() {
     expect(r.payeeName!.length, lessThanOrEqualTo(50));
     expect(cleanPayeeName(' \u200B '), isNull);
   });
+
+  test('real-world names decode leniently instead of failing', () {
+    expect(
+      UpiPayRequest.parse('upi://pay?pa=raju@ybl&pn=राजू').payeeName,
+      'राजू',
+    );
+    expect(
+      UpiPayRequest.parse('upi://pay?pa=cafe@ybl&pn=Café').payeeName,
+      'Café',
+    );
+    expect(
+      UpiPayRequest.parse('upi://pay?pa=s@ybl&pn=50%off shop').payeeName,
+      '50%off shop',
+    );
+    expect(
+      UpiPayRequest.parse('upi://pay?pa=s@ybl&pn=Sharma%20Tea+Stall').payeeName,
+      'Sharma Tea Stall',
+    );
+    expect(
+      UpiPayRequest.parse(
+        'upi://pay?pa=s@ybl&pn=%E0%A4%B0%E0%A4%BE%E0%A4%9C%E0%A5%82',
+      ).payeeName,
+      'राजू',
+    );
+    // Duplicate keys still caught when percent-encoded.
+    expect(
+      () => UpiPayRequest.parse('upi://pay?pa=a@ybl&p%61=b@ybl'),
+      throwsA(isA<UpiParseException>()),
+    );
+  });
 }

@@ -5,6 +5,8 @@
 /// note can never smuggle in a second `pa=` or `am=`.
 library;
 
+import 'dart:convert';
+
 /// Parameters we keep from a scanned code, in the order we write them out.
 /// Every code, signed or not, goes through the same parse and rebuild; `sign`
 /// only stops us adding our own note. `url`/`refUrl` are dropped since they can
@@ -110,14 +112,8 @@ class UpiPayRequest {
       final eq = pair.indexOf('=');
       final rawKey = eq < 0 ? pair : pair.substring(0, eq);
       final rawVal = eq < 0 ? '' : pair.substring(eq + 1);
-      final String key;
-      final String value;
-      try {
-        key = Uri.decodeQueryComponent(rawKey);
-        value = Uri.decodeQueryComponent(rawVal);
-      } catch (_) {
-        throw UpiParseException('Damaged UPI code');
-      }
+      final key = lenientDecode(rawKey);
+      final value = lenientDecode(rawVal);
       final canonical = kAllowedParams.firstWhere(
         (k) => k.toLowerCase() == key.toLowerCase(),
         orElse: () => '',
@@ -211,4 +207,27 @@ String? cleanPayeeName(String? raw) {
   var v = noFormat.replaceAll(RegExp(r'\s+'), ' ').trim();
   if (v.length > 50) v = v.substring(0, 50).trim();
   return v.isEmpty ? null : v;
+}
+
+/// Decodes a query component the way real QR codes need: "+" is a space,
+/// valid %XX sequences are UTF-8 bytes, and anything else (raw Hindi or
+/// accented letters, a stray "%") is kept as it is.
+String lenientDecode(String raw) {
+  final r = raw.runes.toList();
+  final bytes = <int>[];
+  final hex = RegExp(r'^[0-9A-Fa-f]{2}$');
+  for (var i = 0; i < r.length; i++) {
+    final c = r[i];
+    if (c == 0x2B) {
+      bytes.add(0x20);
+    } else if (c == 0x25 &&
+        i + 2 < r.length &&
+        hex.hasMatch(String.fromCharCodes(r, i + 1, i + 3))) {
+      bytes.add(int.parse(String.fromCharCodes(r, i + 1, i + 3), radix: 16));
+      i += 2;
+    } else {
+      bytes.addAll(utf8.encode(String.fromCharCode(c)));
+    }
+  }
+  return utf8.decode(bytes, allowMalformed: true);
 }
