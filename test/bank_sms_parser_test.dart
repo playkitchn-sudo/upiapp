@@ -211,7 +211,11 @@ void main() {
       );
     });
     test('new sender shapes still read; phone numbers do not', () {
-      expect(looksLikeBankSender('CANBNK'), isTrue);
+      expect(looksLikeBankSender('CANBNK'), isFalse);
+      expect(looksLikeBankSender('MOM'), isFalse);
+      expect(looksLikeBankSender('ABCD12'), isFalse);
+      expect(looksLikeBankSender('JD-CANBNK-S'), isTrue);
+      expect(p('MOM', 'Rs 5000 credited to a/c XX4417'), isNull);
       expect(looksLikeBankSender('JK-CANBNK-T'), isTrue);
       expect(looksLikeBankSender('+919876543210'), isFalse);
       expect(looksLikeBankSender('9876543210'), isFalse);

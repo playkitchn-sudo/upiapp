@@ -38,10 +38,13 @@ class BankSms {
 
 const _money = r'(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)';
 
-/// Business headers like "VM-HDFCBK", "JD-CANBNK-S", "CANBNK" or a new
-/// prefix/suffix. Personal phone numbers never qualify.
+/// Indian registered (DLT) business headers: a 2-character operator prefix,
+/// the header, and an optional short suffix, e.g. "VM-HDFCBK", "JD-CANBNK-S".
+/// Any prefix or suffix is accepted so a change of route doesn't lose
+/// alerts. Bare headers ("CANBNK", "MOM") usually come through international
+/// gateways, the usual way to spoof a bank, so they never qualify.
 final _senderId = RegExp(
-  r'^(?:[A-Z0-9]{2}-)?[A-Z0-9]*[A-Z][A-Z0-9]*(?:-[A-Z0-9]{1,2})?$',
+  r'^[A-Z0-9]{2}-[A-Z0-9]*[A-Z][A-Z0-9]*(?:-[A-Z0-9]{1,2})?$',
 );
 final _balance = RegExp(
   r'(?:(?:total\s*)?(?:avl\.?|avbl\.?|available|avail\.?|clr|closing|total)\s*)?(?:a/?c\s*)?\bbal(?:ance)?\.?\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)?\s*(-?[0-9][0-9,]*(?:\.[0-9]{1,2})?)',
