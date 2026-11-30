@@ -17,6 +17,8 @@ String txnLabel(AppState s, Txn t) => switch (t.kind) {
   TxKind.lent => 'Lent · ${s.person(t.personId)?.name ?? ''}',
   TxKind.moneyIn => 'Money in',
   TxKind.repayment => 'Repayment',
+  TxKind.borrowed => 'Borrowed · ${s.person(t.personId)?.name ?? ''}',
+  TxKind.repaid => 'Repaid · ${s.person(t.personId)?.name ?? ''}',
   TxKind.adjustIn || TxKind.adjustOut => 'Balance corrected',
 };
 
@@ -295,7 +297,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
         t.ok &&
         (t.kind == TxKind.expense ||
             t.kind == TxKind.investment ||
-            t.kind == TxKind.lent);
+            t.kind == TxKind.lent ||
+            t.kind == TxKind.repaid);
     Widget detail(String k, Widget v) => SizedBox(
       height: 26,
       child: Row(

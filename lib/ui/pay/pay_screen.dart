@@ -123,7 +123,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
   void _onChoice(AppState s, Choice c, bool canEditVpa) {
     final fill =
         canEditVpa &&
-        c.kind == TxKind.lent &&
+        (c.kind == TxKind.lent || c.kind == TxKind.repaid) &&
         c.personId != null &&
         c.personId != _choice.personId &&
         !isValidVpa(_vpa.text);
@@ -199,7 +199,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     await s.setPending(draft);
     // The UPI ID belongs to this person from the first try, whatever the
     // UPI app does with the payment.
-    if (draft.kind == TxKind.lent) await s.linkVpa(draft.personId, draft.vpa);
+    if (draft.kind.withPerson) await s.linkVpa(draft.personId, draft.vpa);
     // UPI apps refuse person-to-person payments that another app starts.
     // For a person, Pause copies the UPI ID and opens the UPI app; the user
     // pays there, and Pause asks if it went through when they come back

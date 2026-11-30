@@ -345,4 +345,26 @@ void main() {
     expect(find.text('₹15,000'), findsWidgets);
     expect(s.balance, 1845000);
   });
+
+  testWidgets('I owe opens from Home and Pay has Repay', (t) async {
+    final s = await ready(t);
+    await t.runAsync(() async {
+      final p = await s.addPerson('Uncle');
+      await s.setOweBefore(p.id, 500000);
+    });
+    await t.pumpWidget(PauseApp(state: s));
+    await settle(t);
+    expect(find.text('I owe'), findsOneWidget);
+    await t.tap(find.text('I owe'));
+    await settle(t);
+    expect(find.text('Uncle'), findsOneWidget);
+    await t.pageBack();
+    await settle(t);
+    await t.tap(find.text('Pay UPI ID').first);
+    await settle(t);
+    await t.tap(find.text('Repay'));
+    await settle(t);
+    expect(find.text('Uncle'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
 }

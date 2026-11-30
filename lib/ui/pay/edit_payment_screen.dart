@@ -53,7 +53,8 @@ class _EditPaymentScreenState extends State<EditPaymentScreen> {
     final editableKind =
         t.kind == TxKind.expense ||
         t.kind == TxKind.investment ||
-        t.kind == TxKind.lent;
+        t.kind == TxKind.lent ||
+        t.kind == TxKind.repaid;
     return Scaffold(
       backgroundColor: pz.ground,
       body: Column(

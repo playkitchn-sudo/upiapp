@@ -161,6 +161,15 @@ class HomeScreen extends StatelessWidget {
               ),
               Divider(height: 1, thickness: 1, color: pz.line),
               _MoneyRow(
+                label: 'I owe',
+                value: inr(s.owingTotal),
+                onTap: () => Navigator.push(
+                  context,
+                  pzRoute(const OwesMeScreen(iOwe: true)),
+                ),
+              ),
+              Divider(height: 1, thickness: 1, color: pz.line),
+              _MoneyRow(
                 label: 'Fixed this month',
                 value: fixedNow.isEmpty
                     ? '0'

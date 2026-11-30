@@ -254,6 +254,20 @@ class AppState extends ChangeNotifier {
       if (owedBefore(p.id) > 0) p.id: owedBefore(p.id),
   });
 
+  Map<String, int> get owing => st.owingByPerson(txns, {
+    for (final p in people)
+      if (oweBefore(p.id) > 0) p.id: oweBefore(p.id),
+  });
+  int get owingTotal => owing.values.fold(0, (a, b) => a + b);
+
+  /// What I owed a person from before Pause. Doesn't touch the balance.
+  int oweBefore(String personId) =>
+      int.tryParse(_s['owe_$personId'] ?? '') ?? 0;
+  Future<void> setOweBefore(String personId, int? paise) async {
+    await _set('owe_$personId', paise == null || paise <= 0 ? null : '$paise');
+    notifyListeners();
+  }
+
   /// What a person owed from before Pause (an old loan, or work done for
   /// them). It doesn't touch the bank balance.
   int owedBefore(String personId) =>
@@ -389,7 +403,7 @@ class AppState extends ChangeNotifier {
       source: d.source,
       categoryId: d.kind == TxKind.expense ? d.categoryId : null,
       sub: d.kind == TxKind.investment ? d.sub : null,
-      personId: d.kind == TxKind.lent ? d.personId : null,
+      personId: d.kind.withPerson ? d.personId : null,
       payeeVpa: d.vpa,
       payeeName: d.name,
       note: d.note,
@@ -400,7 +414,7 @@ class AppState extends ChangeNotifier {
     );
     await _addTxn(t);
     await _remember(d.vpa, d.name, d.kind, d.categoryId, d.sub, d.personId);
-    if (d.kind == TxKind.lent) await linkVpa(d.personId, d.vpa);
+    if (d.kind.withPerson) await linkVpa(d.personId, d.vpa);
     if (d.fixedId != null && success) {
       final f = fixed.where((x) => x.id == d.fixedId).firstOrNull;
       if (f != null && f.payeeVpa != d.vpa) {
@@ -429,7 +443,7 @@ class AppState extends ChangeNotifier {
         ? (categoryId ?? t.categoryId ?? 'misc')
         : null;
     t.sub = t.kind == TxKind.investment ? (sub ?? t.sub) : null;
-    t.personId = t.kind == TxKind.lent ? (personId ?? t.personId) : null;
+    t.personId = t.kind.withPerson ? (personId ?? t.personId) : null;
     if (note != null) t.note = note.trim().isEmpty ? null : note.trim();
     await repo.putTxn(t);
     if (t.payeeVpa != null) {
@@ -441,7 +455,7 @@ class AppState extends ChangeNotifier {
         t.sub,
         t.personId,
       );
-      if (t.kind == TxKind.lent) {
+      if (t.kind.withPerson) {
         await linkVpa(t.personId, t.payeeVpa);
       }
     }
@@ -453,19 +467,25 @@ class AppState extends ChangeNotifier {
     int paise, {
     InSource? from,
     String? repaidBy,
+    String? borrowedFrom,
     String? note,
   }) async {
+    final who = repaidBy ?? borrowedFrom;
     await _addTxn(
       Txn(
         id: newId(),
         accountId: accountId,
         at: now,
         amountPaise: paise,
-        kind: repaidBy != null ? TxKind.repayment : TxKind.moneyIn,
-        inSource: repaidBy != null ? null : (from ?? InSource.received),
-        personId: repaidBy,
+        kind: repaidBy != null
+            ? TxKind.repayment
+            : borrowedFrom != null
+            ? TxKind.borrowed
+            : TxKind.moneyIn,
+        inSource: who != null ? null : (from ?? InSource.received),
+        personId: who,
         note: note?.trim().isEmpty ?? true ? null : note!.trim(),
-        payeeName: repaidBy != null ? person(repaidBy)?.name : null,
+        payeeName: who != null ? person(who)?.name : null,
       ),
     );
     notifyListeners();
@@ -498,7 +518,7 @@ class AppState extends ChangeNotifier {
       source: TxSource.correction,
       categoryId: kind == TxKind.expense ? (categoryId ?? 'misc') : null,
       sub: kind == TxKind.investment ? sub : null,
-      personId: kind == TxKind.lent ? personId : null,
+      personId: kind.withPerson ? personId : null,
       inSource: kind == TxKind.moneyIn ? InSource.received : null,
     );
     await repo.putTxn(t);

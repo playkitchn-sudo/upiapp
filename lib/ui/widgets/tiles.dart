@@ -389,7 +389,17 @@ class SlideSegment extends StatelessWidget {
                                       : FontWeight.w500,
                                   c: i == index ? pz.accentInk : pz.text,
                                 ),
-                                child: Text(labels[i]),
+                                // Four types on a narrow phone: shrink
+                                // rather than wrap or clip.
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(labels[i], maxLines: 1),
+                                  ),
+                                ),
                               ),
                             ),
                           ),

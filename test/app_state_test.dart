@@ -463,4 +463,32 @@ void main() {
       expect(s.owed.containsKey(p.id), isFalse);
     },
   );
+
+  test('I owe: borrowed, earlier debts and repaying through Pay', () async {
+    final s = await fresh();
+    final p = await s.addPerson('Uncle');
+    await s.setOweBefore(p.id, 2000000);
+    await s.addMoney(1000000, borrowedFrom: p.id);
+    expect(s.balance, 1845000 + 1000000);
+    expect(s.owing[p.id], 3000000);
+    expect(s.owed, isEmpty);
+    await s.recordPayment(
+      PayDraft(
+        id: newId(),
+        vpa: 'uncle@okaxis',
+        name: 'Uncle',
+        amountPaise: 500000,
+        kind: TxKind.repaid,
+        source: TxSource.upiId,
+        startedAt: s.now,
+        personId: p.id,
+      ),
+      success: true,
+    );
+    expect(s.owing[p.id], 2500000);
+    expect(s.owingTotal, 2500000);
+    expect(s.balance, 1845000 + 1000000 - 500000);
+    expect(s.budgetLeft, 1000000); // repaying isn't spending
+    expect(s.person(p.id)!.vpa, 'uncle@okaxis');
+  });
 }

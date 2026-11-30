@@ -33,12 +33,12 @@ class Choice {
   bool get complete => switch (kind) {
     TxKind.expense => categoryId != null,
     TxKind.investment => sub != null,
-    TxKind.lent => personId != null,
+    TxKind.lent || TxKind.repaid => personId != null,
     _ => true,
   };
 }
 
-const _types = [TxKind.expense, TxKind.investment, TxKind.lent];
+const _types = [TxKind.expense, TxKind.investment, TxKind.lent, TxKind.repaid];
 
 /// Type buttons (Expense / Investment / Lent) and the tile grid under them,
 /// with Add / Edit as the last tile, all on the same screen.
@@ -100,7 +100,7 @@ class _CategorizeSectionState extends State<CategorizeSection> {
     }
     final v = widget.value;
     switch (v.kind) {
-      case TxKind.lent:
+      case TxKind.lent || TxKind.repaid:
         final p =
             s.people
                 .where((x) => x.name.toLowerCase() == n.toLowerCase())
@@ -141,7 +141,7 @@ class _CategorizeSectionState extends State<CategorizeSection> {
     final s = AppScope.of(context);
     final pz = Pz.of(context);
     final v = widget.value;
-    final owed = s.owed;
+    final owed = v.kind == TxKind.repaid ? s.owing : s.owed;
 
     late final List<TileItem> items;
     late final String? selected;
@@ -156,9 +156,11 @@ class _CategorizeSectionState extends State<CategorizeSection> {
         selected = v.sub;
         title = _editing ? 'Edit investment types' : 'Investment';
         newLabel = 'New type';
-      case TxKind.lent:
+      case TxKind.lent || TxKind.repaid:
         items = [
-          for (final p in s.peopleSorted)
+          for (final p in [
+            ...s.people,
+          ]..sort((a, b) => (owed[b.id] ?? 0).compareTo(owed[a.id] ?? 0)))
             TileItem(
               id: p.id,
               label: p.name,
@@ -183,21 +185,22 @@ class _CategorizeSectionState extends State<CategorizeSection> {
       switch (v.kind) {
         case TxKind.investment:
           widget.onChanged(v.copyWith(sub: id));
-        case TxKind.lent:
+        case TxKind.lent || TxKind.repaid:
           widget.onChanged(v.copyWith(personId: id));
         default:
           widget.onChanged(v.copyWith(categoryId: id));
       }
     }
 
-    final canRemove = v.kind != TxKind.lent;
+    final people = v.kind == TxKind.lent || v.kind == TxKind.repaid;
+    final canRemove = !people;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SlideSegment(
-          labels: const ['Expense', 'Investment', 'Lent'],
-          index: _types.indexOf(v.kind).clamp(0, 2),
+          labels: const ['Expense', 'Investment', 'Lent', 'Repay'],
+          index: _types.indexOf(v.kind).clamp(0, 3),
           onChanged: (i) {
             if (_types[i] == v.kind) return;
             setState(() {
@@ -284,16 +287,16 @@ class _CategorizeSectionState extends State<CategorizeSection> {
                   final c = s.category(id);
                   if (c != null) s.hideCategory(c);
                 },
-                trailing: _editing || (v.kind == TxKind.lent && items.isEmpty)
+                trailing: _editing || (people && items.isEmpty)
                     ? AddTile(
                         label: newLabel,
-                        onTap: () => v.kind == TxKind.lent
+                        onTap: () => people
                             ? _addPerson(s)
                             : setState(() => _naming = true),
                       )
                     : AddTile(
                         label: 'Add / Edit',
-                        onTap: () => v.kind == TxKind.lent
+                        onTap: () => people
                             ? _addPerson(s)
                             : setState(() {
                                 _editing = true;

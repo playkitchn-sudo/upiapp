@@ -13,7 +13,10 @@ import '../widgets/tiles.dart';
 /// Pause (an old loan, or work done for them), without touching the
 /// balance, and add a new person.
 class OwesMeScreen extends StatefulWidget {
-  const OwesMeScreen({super.key});
+  const OwesMeScreen({super.key, this.iOwe = false});
+
+  /// The same screen for money I owe others (borrowed, repaid).
+  final bool iOwe;
 
   @override
   State<OwesMeScreen> createState() => _OwesMeScreenState();
@@ -30,6 +33,9 @@ class _OwesMeScreenState extends State<OwesMeScreen> {
     _name.dispose();
     super.dispose();
   }
+
+  int _before(AppState s, String id) =>
+      widget.iOwe ? s.oweBefore(id) : s.owedBefore(id);
 
   Future<void> _newPerson(AppState s) async {
     final c = await ContactPicker.pick();
@@ -52,7 +58,7 @@ class _OwesMeScreenState extends State<OwesMeScreen> {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final pz = Pz.of(context);
-    final owed = s.owed;
+    final owed = widget.iOwe ? s.owing : s.owed;
     final people = s.peopleSorted.where((p) => owed.containsKey(p.id)).toList();
 
     return Scaffold(
@@ -75,12 +81,12 @@ class _OwesMeScreenState extends State<OwesMeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Owes me',
+                          widget.iOwe ? 'I owe' : 'Owes me',
                           style: inter(15, w: FontWeight.w600, c: pz.text),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          inr(s.owedTotal),
+                          inr(owed.values.fold(0, (a, b) => a + b)),
                           style: inter(
                             32,
                             w: FontWeight.w600,
@@ -144,10 +150,12 @@ class _OwesMeScreenState extends State<OwesMeScreen> {
           (t) =>
               t.ok &&
               t.personId == p.id &&
-              (t.kind == TxKind.lent || t.kind == TxKind.repayment),
+              (widget.iOwe
+                  ? t.kind == TxKind.borrowed || t.kind == TxKind.repaid
+                  : t.kind == TxKind.lent || t.kind == TxKind.repayment),
         )
         .toList();
-    final before = s.owedBefore(p.id);
+    final before = _before(s, p.id);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       decoration: BoxDecoration(
@@ -214,10 +222,11 @@ class _OwesMeScreenState extends State<OwesMeScreen> {
                             height: 28,
                             child: Row(
                               children: [
-                                Text(
-                                  t.kind == TxKind.lent ? 'Lent' : 'Repaid',
-                                  style: inter(13, c: pz.muted),
-                                ),
+                                Text(switch (t.kind) {
+                                  TxKind.lent => 'Lent',
+                                  TxKind.borrowed => 'Borrowed',
+                                  _ => 'Repaid',
+                                }, style: inter(13, c: pz.muted)),
                                 const SizedBox(width: 8),
                                 Text(
                                   dayLabel(t.at, s.now),
@@ -225,7 +234,7 @@ class _OwesMeScreenState extends State<OwesMeScreen> {
                                 ),
                                 const Spacer(),
                                 Text(
-                                  '${t.kind == TxKind.repayment ? '−' : ''}${inr(t.amountPaise)}',
+                                  '${t.kind == TxKind.repayment || t.kind == TxKind.repaid ? '−' : ''}${inr(t.amountPaise)}',
                                   style: inter(
                                     13,
                                     w: FontWeight.w600,
@@ -275,8 +284,10 @@ class _OwesMeScreenState extends State<OwesMeScreen> {
                     width: 140,
                     child: PzInlineAmount(
                       key: ValueKey('owed-${all[i].id}'),
-                      paise: s.owedBefore(all[i].id),
-                      onChanged: (v) => s.setOwedBefore(all[i].id, v),
+                      paise: _before(s, all[i].id),
+                      onChanged: (v) => widget.iOwe
+                          ? s.setOweBefore(all[i].id, v)
+                          : s.setOwedBefore(all[i].id, v),
                     ),
                   ),
                 ],

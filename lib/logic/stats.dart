@@ -40,6 +40,22 @@ Map<String, int> owedByPerson(
   return m;
 }
 
+/// What I owe each person: borrowed minus repaid, plus [earlier] debts.
+Map<String, int> owingByPerson(
+  Iterable<Txn> txns, [
+  Map<String, int> earlier = const {},
+]) {
+  final m = <String, int>{...earlier};
+  for (final t in txns.where((t) => t.ok && t.personId != null)) {
+    if (t.kind == TxKind.borrowed)
+      m[t.personId!] = (m[t.personId!] ?? 0) + t.amountPaise;
+    if (t.kind == TxKind.repaid)
+      m[t.personId!] = (m[t.personId!] ?? 0) - t.amountPaise;
+  }
+  m.removeWhere((_, v) => v <= 0);
+  return m;
+}
+
 /// Spending per expense category in a month, highest first.
 List<MapEntry<String, int>> byCategory(Iterable<Txn> txns, int mi) {
   final m = <String, int>{};

@@ -10,13 +10,22 @@ enum TxKind {
 
   /// "Just fix" in Correct: moves the balance, never counted in Insights.
   adjustIn,
-  adjustOut;
+  adjustOut,
+
+  /// Money borrowed from a person (in) and paid back to them (out).
+  borrowed,
+  repaid;
 
   bool get isOut =>
       this == expense ||
       this == investment ||
       this == lent ||
+      this == repaid ||
       this == adjustOut;
+
+  /// Kinds tied to a person.
+  bool get withPerson =>
+      this == lent || this == repayment || this == borrowed || this == repaid;
   int sign() => isOut ? -1 : 1;
 }
 
