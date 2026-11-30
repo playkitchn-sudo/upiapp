@@ -391,4 +391,30 @@ void main() {
       await db.close();
     },
   );
+
+  test(
+    'an outside payment entered on Correct is not added again by its late SMS',
+    () async {
+      final s = await fresh();
+      final p = await s.addPerson('Faraz');
+      await s.correctBalance(
+        1845000 - 200000,
+        CorrectMode.spent,
+        spentAs: TxKind.lent,
+        personId: p.id,
+      );
+      final added = await s.applySms([
+        BankSms(
+          direction: SmsDirection.debit,
+          amountPaise: 200000,
+          at: clock.add(const Duration(minutes: 30)),
+          sender: 'VM-HDFCBK',
+          accountTail: '1234',
+        ),
+      ]);
+      expect(added, 0);
+      expect(s.balance, 1845000 - 200000);
+      expect(s.txns.length, 1);
+    },
+  );
 }

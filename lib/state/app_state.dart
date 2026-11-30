@@ -214,8 +214,8 @@ class AppState extends ChangeNotifier {
       if (v > 0) m[c.id] = v;
     }
     for (final t in txns) {
-      if (t.kind != TxKind.investment || !t.ok) continue;
-      m[t.sub ?? ''] = (m[t.sub ?? ''] ?? 0) + t.amountPaise;
+      if (t.kind != TxKind.investment || !t.ok || t.sub == null) continue;
+      m[t.sub!] = (m[t.sub!] ?? 0) + t.amountPaise;
     }
     return m;
   }
@@ -656,12 +656,10 @@ class AppState extends ChangeNotifier {
       if (m.upiRef != null && (t.upiRef == m.upiRef || t.upiTxnId == m.upiRef))
         return t;
     }
+    // By amount and time. A payment recorded on Correct (e.g. one made
+    // outside the app) counts too, so its late bank SMS isn't added twice.
     for (final t in txns) {
-      if (!t.ok ||
-          !t.kind.isOut ||
-          t.source == TxSource.sms ||
-          t.source == TxSource.correction)
-        continue;
+      if (!t.ok || !t.kind.isOut || t.source == TxSource.sms) continue;
       if (t.amountPaise == m.amountPaise &&
           t.at.difference(m.at).abs() <= const Duration(hours: 3)) {
         // Not already matched by an earlier SMS.
