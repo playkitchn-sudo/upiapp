@@ -1,8 +1,11 @@
-/// Strict parsing and rebuilding of `upi://pay` links.
+/// Strict parsing of `upi://pay` links and Bharat QR (EMV) codes.
 ///
-/// Money is always held as integer paise. The outgoing link is rebuilt from an
-/// allow-list of known NPCI parameters, each URL-encoded, so a payee name or a
-/// note can never smuggle in a second `pa=` or `am=`.
+/// Money is always held as integer paise. A scanned `upi://pay` code is
+/// checked here and then handed to the UPI app exactly as scanned, because
+/// UPI apps reject a merchant code that was changed (signature, missing
+/// parameters) as an "outside link". A typed UPI ID or a Bharat QR gets a
+/// link built from an allow-list, each value URL-encoded, so a payee name or
+/// a note can never smuggle in a second `pa=` or `am=`.
 library;
 
 import 'dart:convert';
@@ -80,8 +83,12 @@ class UpiPayRequest {
     this.payeeName,
     this.amountPaise,
     this.note,
+    this.scanned,
     Map<String, String>? extra,
   }) : extra = Map.unmodifiable(extra ?? const {});
+
+  /// The scanned `upi://pay` code, passed on unchanged.
+  final String? scanned;
 
   final String payeeVpa;
   final String? payeeName;
@@ -100,11 +107,14 @@ class UpiPayRequest {
   /// Parses a scanned QR string. Throws [UpiParseException] with a short,
   /// user-facing reason when the code is not a usable UPI payment code.
   static UpiPayRequest parse(String raw) {
-    final text = raw.trim();
+    var text = raw.trim();
+    if (text.startsWith('000201')) return parseEmv(text);
     final lower = text.toLowerCase();
     if (!lower.startsWith('upi://pay?')) {
       throw UpiParseException('Not a UPI code');
     }
+    // Only the scheme's case is normalised; the rest stays byte for byte.
+    text = 'upi://pay?${text.substring('upi://pay?'.length)}';
     final query = text.substring('upi://pay?'.length);
     final seen = <String, String>{};
     for (final pair in query.split('&')) {
@@ -149,6 +159,59 @@ class UpiPayRequest {
       amountPaise: amount,
       note: (tn == null || tn.trim().isEmpty) ? null : tn.trim(),
       extra: seen,
+      scanned: text,
+    );
+  }
+
+  /// Parses a Bharat QR / EMVCo merchant code ("000201..."), as shown on
+  /// POS machines. The UPI ID is in a merchant account tag (26-51), the
+  /// amount in 54, name in 59, merchant code in 52 and the reference in 27
+  /// (or 62/05). The CRC (63) must match.
+  static UpiPayRequest parseEmv(String text) {
+    final top = _tlv(text);
+    if (top == null || !top.containsKey('63')) {
+      throw UpiParseException('Not a UPI code');
+    }
+    final crcAt = text.lastIndexOf('6304');
+    if (crcAt < 0 ||
+        crcAt + 8 != text.length ||
+        _crc16(text.substring(0, crcAt + 4)) !=
+            text.substring(crcAt + 4).toUpperCase()) {
+      throw UpiParseException('Invalid code');
+    }
+    if (top['53'] != null && top['53'] != '356') {
+      throw UpiParseException('Rupees only');
+    }
+    String? vpa;
+    for (var tag = 26; tag <= 51 && vpa == null; tag++) {
+      final sub = _tlv(top['$tag'] ?? '');
+      if (sub == null) continue;
+      for (final v in sub.values) {
+        if (isValidVpa(v)) {
+          vpa = v.trim();
+          break;
+        }
+      }
+    }
+    if (vpa == null) throw UpiParseException('No valid UPI ID');
+    int? amount;
+    final am = top['54'];
+    if (am != null && am.trim().isNotEmpty) {
+      amount = rupeesToPaise(am);
+      if (amount == null) throw UpiParseException('Invalid amount');
+    }
+    final extra = <String, String>{};
+    final mc = top['52'];
+    if (mc != null && RegExp(r'^\d{4}$').hasMatch(mc)) extra['mc'] = mc;
+    final tr = _tlv(top['27'] ?? '')?['01'] ?? _tlv(top['62'] ?? '')?['05'];
+    if (tr != null && RegExp(r'^[A-Za-z0-9._\-]{1,35}$').hasMatch(tr)) {
+      extra['tr'] = tr;
+    }
+    return UpiPayRequest(
+      payeeVpa: vpa,
+      payeeName: cleanPayeeName(top['59']),
+      amountPaise: amount,
+      extra: extra,
     );
   }
 
@@ -168,6 +231,7 @@ class UpiPayRequest {
   /// the UPI app (Afsal, Nov 29); an amount fixed by the QR itself is always
   /// kept.
   String buildUri({int? amountPaise, String? note, bool withAmount = true}) {
+    if (scanned != null) return scanned!;
     final amt = this.amountPaise ?? amountPaise;
     final sendAmount = withAmount || this.amountPaise != null;
     if (sendAmount && (amt == null || amt <= 0)) {
@@ -235,3 +299,35 @@ String lenientDecode(String raw) {
   }
   return utf8.decode(bytes, allowMalformed: true);
 }
+
+/// Splits EMV "tag(2) length(2) value" text. Null when it doesn't add up.
+Map<String, String>? _tlv(String s) {
+  final out = <String, String>{};
+  var i = 0;
+  while (i < s.length) {
+    if (i + 4 > s.length) return null;
+    final tag = s.substring(i, i + 2);
+    final len = int.tryParse(s.substring(i + 2, i + 4));
+    if (len == null || i + 4 + len > s.length) return null;
+    out[tag] = s.substring(i + 4, i + 4 + len);
+    i += 4 + len;
+  }
+  return out;
+}
+
+/// CRC-16/CCITT-FALSE as 4 hex digits, as EMV QR codes use.
+String _crc16(String s) {
+  var crc = 0xFFFF;
+  for (final b in utf8.encode(s)) {
+    crc ^= b << 8;
+    for (var k = 0; k < 8; k++) {
+      crc = (crc & 0x8000) != 0
+          ? ((crc << 1) ^ 0x1021) & 0xFFFF
+          : (crc << 1) & 0xFFFF;
+    }
+  }
+  return crc.toRadixString(16).toUpperCase().padLeft(4, '0');
+}
+
+/// Builds an EMV code with the right CRC (for tests).
+String emvWithCrc(String body) => '${body}6304${_crc16('${body}6304')}';

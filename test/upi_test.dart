@@ -88,7 +88,7 @@ void main() {
 
   group('buildUri', () {
     test('note cannot inject parameters', () {
-      final r = UpiPayRequest.parse('upi://pay?pa=a@ybl&pn=A');
+      final r = UpiPayRequest.manual('a@ybl', name: 'A');
       final uri = r.buildUri(amountPaise: 100, note: 'hi&pa=evil@ybl&am=9999');
       final back = UpiPayRequest.parse(uri);
       expect(back.payeeVpa, 'a@ybl');
@@ -97,7 +97,8 @@ void main() {
     });
     test('locked amount wins over typed amount', () {
       final r = UpiPayRequest.parse('upi://pay?pa=a@ybl&am=20');
-      expect(r.buildUri(amountPaise: 1), contains('am=20.00'));
+      expect(r.amountPaise, 2000);
+      expect(r.buildUri(amountPaise: 1), contains('am=20'));
     });
     test('signed codes keep their own note', () {
       final r = UpiPayRequest.parse(
@@ -134,15 +135,13 @@ void main() {
         () => UpiPayRequest.parse('upi://collect?pa=a@ybl&sign=x'),
         throwsA(isA<UpiParseException>()),
       );
-      final r = UpiPayRequest.parse(
-        'upi://pay?pa=a@ybl&sign=x&url=https://evil.example&am=5',
-      );
-      final uri = r.buildUri();
-      expect(uri, isNot(contains('url=')));
+      // A scanned code goes to the UPI app exactly as scanned, as if the
+      // UPI app had scanned it itself; Pause adds and removes nothing.
+      const code = 'upi://pay?pa=a@ybl&sign=x&url=https://evil.example&am=5';
+      final r = UpiPayRequest.parse(code);
+      expect(r.buildUri(amountPaise: 99999, note: 'x'), code);
       expect(r.amountLocked, isTrue);
-      final back = UpiPayRequest.parse(uri);
-      expect(back.payeeVpa, r.payeeVpa);
-      expect(back.amountPaise, 500);
+      expect(r.amountPaise, 500);
     });
   });
 
@@ -226,5 +225,75 @@ void main() {
     );
     expect(findVpa(['9876543210@ybl']), '9876543210@ybl');
     expect(findVpa(['someone@yahoo.co.in', null, 'Home']), isNull);
+  });
+
+  group('scanned codes pass through unchanged', () {
+    test('a merchant code keeps every parameter, order and encoding', () {
+      const code =
+          'upi://pay?ver=01&mode=02&pa=shop.1@kotak&pn=Some+Shop&mc=5411'
+          '&tr=ABC123&QRts=2026&mid=M1&cu=INR';
+      final r = UpiPayRequest.parse(code);
+      expect(r.payeeName, 'Some Shop');
+      expect(r.buildUri(withAmount: false), code);
+    });
+    test('only the scheme case is normalised', () {
+      final r = UpiPayRequest.parse('UPI://PAY?pa=a@ybl&pn=A');
+      expect(r.buildUri(withAmount: false), 'upi://pay?pa=a@ybl&pn=A');
+    });
+  });
+
+  group('Bharat QR (EMV) codes', () {
+    String tlv(String tag, String v) =>
+        '$tag${v.length.toString().padLeft(2, '0')}$v';
+    final body = [
+      tlv('00', '01'),
+      tlv('01', '12'),
+      tlv('02', '4403847000000001'),
+      tlv('26', tlv('00', 'A000000524') + tlv('01', 'clinic.123@hdfcbank')),
+      tlv('27', tlv('00', 'A000000524') + tlv('01', 'REF0000000001')),
+      tlv('52', '8062'),
+      tlv('53', '356'),
+      tlv('54', '590.00'),
+      tlv('58', 'IN'),
+      tlv('59', 'TEST CLINIC'),
+      tlv('60', 'KOCHI'),
+    ].join();
+
+    test('reads UPI ID, locked amount, name, merchant code and reference', () {
+      final r = UpiPayRequest.parse(emvWithCrc(body));
+      expect(r.payeeVpa, 'clinic.123@hdfcbank');
+      expect(r.amountPaise, 59000);
+      expect(r.amountLocked, isTrue);
+      expect(r.payeeName, 'TEST CLINIC');
+      expect(
+        r.buildUri(withAmount: false),
+        'upi://pay?pa=clinic.123@hdfcbank&pn=TEST%20CLINIC&mc=8062'
+        '&tr=REF0000000001&am=590.00&cu=INR',
+      );
+    });
+    test('a wrong CRC or broken length is rejected', () {
+      final good = emvWithCrc(body);
+      final bad = good.replaceFirst('590.00', '990.00');
+      expect(() => UpiPayRequest.parse(bad), throwsA(isA<UpiParseException>()));
+      expect(
+        () => UpiPayRequest.parse(
+          '000201010212'
+          '2699abc',
+        ),
+        throwsA(isA<UpiParseException>()),
+      );
+    });
+    test('card-only Bharat QR without a UPI ID is rejected', () {
+      final cardOnly = [
+        tlv('00', '01'),
+        tlv('02', '4403847000000001'),
+        tlv('53', '356'),
+        tlv('59', 'TEST CLINIC'),
+      ].join();
+      expect(
+        () => UpiPayRequest.parse(emvWithCrc(cardOnly)),
+        throwsA(isA<UpiParseException>()),
+      );
+    });
   });
 }
