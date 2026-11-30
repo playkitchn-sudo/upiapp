@@ -343,6 +343,7 @@ void main() {
       success: true,
     );
     expect(s.holdings['sip'], 3000000);
+    expect(s.investedTotal, 3000000);
     expect(s.balance, 1845000 - 500000);
     await s.setHoldingBefore('sip', null);
     expect(s.holdings['sip'], 500000);

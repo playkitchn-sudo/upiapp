@@ -148,7 +148,7 @@ class HomeScreen extends StatelessWidget {
             children: [
               _MoneyRow(
                 label: 'Invested',
-                value: inr(s.investedThisMonth),
+                value: inr(s.investedTotal),
                 onTap: () =>
                     Navigator.push(context, pzRoute(const InvestedScreen())),
               ),

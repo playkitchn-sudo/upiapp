@@ -231,6 +231,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// All-time invested, shown on Home (Afsal, Nov 30).
+  int get investedTotal => holdings.values.fold(0, (a, b) => a + b);
+
   /// All-time invested per type: what was held before plus what was paid
   /// in through Pause.
   Map<String, int> get holdings {
