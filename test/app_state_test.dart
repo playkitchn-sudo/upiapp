@@ -445,4 +445,21 @@ void main() {
       expect(again.personByVpa('salna@okaxis')?.name, 'Salna');
     },
   );
+
+  test(
+    'money owed from before Pause counts, without touching the balance',
+    () async {
+      final s = await fresh();
+      final p = await s.addPerson('Client');
+      await s.setOwedBefore(p.id, 1500000);
+      expect(s.owed[p.id], 1500000);
+      expect(s.owedTotal, 1500000);
+      expect(s.balance, 1845000);
+      await s.addMoney(500000, repaidBy: p.id);
+      expect(s.owed[p.id], 1000000);
+      expect(s.balance, 1845000 + 500000);
+      await s.setOwedBefore(p.id, null);
+      expect(s.owed.containsKey(p.id), isFalse);
+    },
+  );
 }

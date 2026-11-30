@@ -246,7 +246,20 @@ class AppState extends ChangeNotifier {
     return m;
   }
 
-  Map<String, int> get owed => st.owedByPerson(txns);
+  Map<String, int> get owed => st.owedByPerson(txns, {
+    for (final p in people)
+      if (owedBefore(p.id) > 0) p.id: owedBefore(p.id),
+  });
+
+  /// What a person owed from before Pause (an old loan, or work done for
+  /// them). It doesn't touch the bank balance.
+  int owedBefore(String personId) =>
+      int.tryParse(_s['owed_$personId'] ?? '') ?? 0;
+  Future<void> setOwedBefore(String personId, int? paise) async {
+    await _set('owed_$personId', paise == null || paise <= 0 ? null : '$paise');
+    notifyListeners();
+  }
+
   int get owedTotal => owed.values.fold(0, (a, b) => a + b);
 
   Category? category(String? id) {

@@ -726,3 +726,64 @@ String ordinal(int n) {
     _ => '${n}th',
   };
 }
+
+/// Small ₹ field that saves as you type (Invested and Owes me "earlier"
+/// amounts).
+class PzInlineAmount extends StatefulWidget {
+  const PzInlineAmount({
+    super.key,
+    required this.paise,
+    required this.onChanged,
+  });
+  final int paise;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  State<PzInlineAmount> createState() => _PzInlineAmountState();
+}
+
+class _PzInlineAmountState extends State<PzInlineAmount> {
+  late final _c = TextEditingController(
+    text: widget.paise > 0 ? fieldFromPaise(widget.paise) : '',
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pz = Pz.of(context);
+    return TextField(
+      // keyboard must not learn payees, names or notes
+      enableIMEPersonalizedLearning: false,
+      enableSuggestions: false,
+      autocorrect: false,
+      controller: _c,
+      textAlign: TextAlign.right,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [IndianAmountFormatter()],
+      style: inter(15, c: pz.text),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: '0',
+        hintStyle: inter(15, c: pz.muted),
+        prefixText: '₹ ',
+        prefixStyle: inter(15, c: pz.text),
+        filled: true,
+        fillColor: pz.chipGround,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(4),
+          borderSide: BorderSide.none,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 10,
+        ),
+      ),
+      onChanged: (v) => widget.onChanged(paiseFromField(v)),
+    );
+  }
+}

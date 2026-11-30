@@ -24,8 +24,12 @@ int incomeIn(Iterable<Txn> txns, int mi) =>
     sumOf(inMonth(txns, mi).where((t) => t.kind == TxKind.moneyIn));
 
 /// Per-person amount still owed: lent minus repaid. People at zero drop off.
-Map<String, int> owedByPerson(Iterable<Txn> txns) {
-  final m = <String, int>{};
+/// [earlier]: amounts owed from before Pause (old loans, unpaid work).
+Map<String, int> owedByPerson(
+  Iterable<Txn> txns, [
+  Map<String, int> earlier = const {},
+]) {
+  final m = <String, int>{...earlier};
   for (final t in txns.where((t) => t.ok && t.personId != null)) {
     if (t.kind == TxKind.lent)
       m[t.personId!] = (m[t.personId!] ?? 0) + t.amountPaise;

@@ -319,4 +319,30 @@ void main() {
     expect(find.text('Faraz'), findsWidgets);
     expect(find.text('Person'), findsOneWidget);
   });
+
+  testWidgets('Owes me: enter what someone owed from before', (t) async {
+    final s = await ready(t);
+    await t.runAsync(() => s.addPerson('Client'));
+    await t.pumpWidget(PauseApp(state: s));
+    await settle(t);
+    await t.tap(find.text('Owes me').first);
+    await settle(t);
+    await t.tap(find.text('Add / Edit'));
+    await settle(t);
+    final p = s.people.single;
+    await t.enterText(
+      find.descendant(
+        of: find.byKey(ValueKey('owed-${p.id}')),
+        matching: find.byType(TextField),
+      ),
+      '15000',
+    );
+    await waitFor(t, () => s.owedTotal > 0);
+    expect(s.owedBefore(p.id), 1500000);
+    await t.tap(find.text('Done'));
+    await settle(t);
+    expect(find.text('Client'), findsOneWidget);
+    expect(find.text('₹15,000'), findsWidgets);
+    expect(s.balance, 1845000);
+  });
 }

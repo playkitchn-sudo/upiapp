@@ -273,7 +273,7 @@ extension on _InvestedScreenState {
                   if (_edit)
                     SizedBox(
                       width: 140,
-                      child: _HoldingField(
+                      child: PzInlineAmount(
                         key: ValueKey('holding-${c.id}'),
                         paise: s.holdingBefore(c.id),
                         onChanged: (p) => s.setHoldingBefore(c.id, p),
@@ -289,65 +289,6 @@ extension on _InvestedScreenState {
             ),
         ],
       ),
-    );
-  }
-}
-
-class _HoldingField extends StatefulWidget {
-  const _HoldingField({
-    super.key,
-    required this.paise,
-    required this.onChanged,
-  });
-  final int paise;
-  final ValueChanged<int?> onChanged;
-
-  @override
-  State<_HoldingField> createState() => _HoldingFieldState();
-}
-
-class _HoldingFieldState extends State<_HoldingField> {
-  late final _c = TextEditingController(
-    text: widget.paise > 0 ? fieldFromPaise(widget.paise) : '',
-  );
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pz = Pz.of(context);
-    return TextField(
-      // keyboard must not learn payees, names or notes
-      enableIMEPersonalizedLearning: false,
-      enableSuggestions: false,
-      autocorrect: false,
-      controller: _c,
-      textAlign: TextAlign.right,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [IndianAmountFormatter()],
-      style: inter(15, c: pz.text),
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: '0',
-        hintStyle: inter(15, c: pz.muted),
-        prefixText: '₹ ',
-        prefixStyle: inter(15, c: pz.text),
-        filled: true,
-        fillColor: pz.chipGround,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
-          borderSide: BorderSide.none,
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 10,
-        ),
-      ),
-      onChanged: (v) => widget.onChanged(paiseFromField(v)),
     );
   }
 }
