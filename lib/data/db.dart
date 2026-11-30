@@ -279,4 +279,9 @@ const kBackupColumns = <String, Set<String>>{
   'settings': {'k', 'v'},
 };
 
-const _deviceOnlySettings = {'pending', 'sms_synced_to', 'sms_matched'};
+const _deviceOnlySettings = {
+  'pending',
+  'sms_synced_to',
+  'sms_matched',
+  'sms_check',
+};

@@ -5,7 +5,9 @@ import 'data/db.dart';
 import 'sms/sms_channel.dart';
 import 'state/app_state.dart';
 import 'theme/tokens.dart';
+import 'ui/money/correct_screen.dart';
 import 'ui/pay/pay_screen.dart';
+import 'ui/widgets/common.dart';
 import 'ui/setup/setup_screen.dart';
 import 'ui/shell.dart';
 
@@ -81,6 +83,27 @@ class _PauseAppState extends State<PauseApp> with WidgetsBindingObserver {
     } finally {
       _syncing = false;
     }
+    _offerSmsCheck();
+  }
+
+  /// A bank SMS showed more money than Pause has. SMS can be wrong, so the
+  /// balance isn't raised; a short note offers Correct with that figure.
+  void _offerSmsCheck() {
+    final v = s.smsCheck;
+    final ctx = _nav.currentContext;
+    if (v == null || ctx == null) return;
+    s.clearSmsCheck();
+    ScaffoldMessenger.of(ctx).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text('Bank SMS: ${inr(v)}'),
+        action: SnackBarAction(
+          label: 'Check',
+          onPressed: () =>
+              _nav.currentState?.push(pzRoute(CorrectScreen(initialPaise: v))),
+        ),
+      ),
+    );
   }
 
   @override

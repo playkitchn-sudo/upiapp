@@ -647,29 +647,35 @@ class AppState extends ChangeNotifier {
       if (accountTail == null) await _set('account_tail', tail);
       final a = accountTail!;
       if (!(a.endsWith(tail) || tail.endsWith(a))) continue;
+      // Bank SMS can't be relied on (Afsal, Nov 30): a lower bank balance
+      // is taken, a higher one is only flagged for him to check.
+      final newer = balanceAt == null || m.at.isAfter(balanceAt!);
       if (m.direction == null) {
-        // Unknown wording: trust only its balance.
-        if (m.balancePaise != null &&
-            (balanceAt == null || m.at.isAfter(balanceAt!)))
-          await _setBalance(m.balancePaise!, at: m.at);
+        if (m.balancePaise != null && newer) await _smsBalance(m);
         continue;
       }
       final debit = m.direction == SmsDirection.debit;
-      final match = debit ? await _matchAppPayment(m) : null;
-      final newer = balanceAt == null || m.at.isAfter(balanceAt!);
+      if (!debit) {
+        // Money in is never added from an SMS; he checks it on Correct.
+        if (newer) {
+          await _smsBalance(
+            m,
+            expected: m.balancePaise ?? balance + m.amountPaise,
+          );
+        }
+        continue;
+      }
+      final match = await _matchAppPayment(m);
       if (match == null) {
-        final fx = debit ? _matchFixed(m) : null;
+        final fx = _matchFixed(m);
         final t = Txn(
           id: newId(),
           accountId: accountId,
           at: m.at,
           amountPaise: m.amountPaise,
-          kind: debit
-              ? TxKind.expense
-              : (m.refund ? TxKind.adjustIn : TxKind.moneyIn),
+          kind: TxKind.expense,
           source: TxSource.sms,
-          categoryId: debit ? (fx?.cat ?? 'misc') : null,
-          inSource: !debit && !m.refund ? InSource.received : null,
+          categoryId: fx?.cat ?? 'misc',
           payeeName: fx?.item.name ?? m.counterparty,
           upiRef: m.upiRef,
           fixedId: fx?.item.id,
@@ -678,17 +684,34 @@ class AppState extends ChangeNotifier {
         txns.add(t);
         added++;
         if (newer && m.balancePaise == null) {
-          await _setBalance(balance + t.kind.sign() * t.amountPaise, at: m.at);
+          await _setBalance(balance - t.amountPaise, at: m.at);
         }
       }
-      if (newer && m.balancePaise != null)
-        await _setBalance(m.balancePaise!, at: m.at);
+      if (newer && m.balancePaise != null) await _smsBalance(m);
     }
     txns.sort((a, b) => b.at.compareTo(a.at));
     if (synced != null)
       await _set('sms_synced_to', '${synced.millisecondsSinceEpoch}');
     notifyListeners();
     return added;
+  }
+
+  /// Takes an SMS balance when it is lower than Pause's; a higher one is
+  /// kept in [smsCheck] for him to look at, and the balance is left alone.
+  Future<void> _smsBalance(BankSms m, {int? expected}) async {
+    final v = expected ?? m.balancePaise!;
+    if (v < balance) {
+      await _setBalance(v, at: m.at);
+    } else if (v > balance) {
+      await _set('sms_check', '$v');
+    }
+  }
+
+  /// A higher bank balance seen in an SMS, waiting for him to check.
+  int? get smsCheck => int.tryParse(_s['sms_check'] ?? '');
+  Future<void> clearSmsCheck() async {
+    await _set('sms_check', null);
+    notifyListeners();
   }
 
   /// An unpaid fixed cost this SMS debit pays: amount within 5%, day within 3.

@@ -149,7 +149,7 @@ void main() {
     },
   );
 
-  test('SMS: matching debit not counted twice; outside payment added; Avl Bal wins', () async {
+  test('SMS: matching debit not counted twice; outside payment added; a higher balance is only flagged', () async {
     final s = await fresh();
     await s.recordPayment(draft(s, 25000), success: true);
     BankSms sms(SmsDirection d, int p, int min, {int? bal}) => BankSms(
@@ -167,8 +167,15 @@ void main() {
     expect(added, 1);
     expect(s.balance, 1845000 - 65000);
     expect(s.txns.first.source, TxSource.sms);
+    // SMS isn't trusted for money in: the balance stays, he's asked to check.
     await s.applySms([sms(SmsDirection.credit, 100000, 9, bal: 2000000)]);
-    expect(s.balance, 2000000);
+    expect(s.balance, 1845000 - 65000);
+    expect(s.smsCheck, 2000000);
+    await s.clearSmsCheck();
+    // A lower SMS balance is taken.
+    await s.applySms([sms(SmsDirection.debit, 1000, 10, bal: 1700000)]);
+    expect(s.balance, 1700000);
+    expect(s.smsCheck, isNull);
     // Re-reading old messages does nothing.
     added = await s.applySms([sms(SmsDirection.debit, 40000, 5)]);
     expect(added, 0);
@@ -266,7 +273,9 @@ void main() {
         refund: true,
       ),
     ]);
-    expect(s.txns.first.kind, TxKind.adjustIn);
+    // Money in from an SMS is never added; it's flagged to check instead.
+    expect(s.txns.first.kind, TxKind.expense);
+    expect(s.smsCheck, s.balance + 150000);
     expect(st.incomeIn(s.txns, s.monthIndex), 0);
   });
 

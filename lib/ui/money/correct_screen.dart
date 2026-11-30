@@ -10,7 +10,10 @@ import '../widgets/tiles.dart';
 /// investment, or money lent to someone, for payments made outside the
 /// app), Received, or Just fix (not counted in Insights).
 class CorrectScreen extends StatefulWidget {
-  const CorrectScreen({super.key});
+  const CorrectScreen({super.key, this.initialPaise});
+
+  /// Starts the field at this figure (a bank SMS balance to check).
+  final int? initialPaise;
 
   @override
   State<CorrectScreen> createState() => _CorrectScreenState();
@@ -26,7 +29,9 @@ class _CorrectScreenState extends State<CorrectScreen> {
   void initState() {
     super.initState();
     final b = AppScope.read(context).balance;
-    _bank = TextEditingController(text: fieldFromPaise(b));
+    _bank = TextEditingController(
+      text: fieldFromPaise(widget.initialPaise ?? b),
+    );
   }
 
   @override
