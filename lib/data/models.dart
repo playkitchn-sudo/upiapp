@@ -167,13 +167,26 @@ class Category {
 }
 
 class Person {
-  Person({required this.id, required this.name});
+  Person({required this.id, required this.name, this.vpa, this.phone});
   final String id;
   String name;
 
-  Map<String, Object?> toRow() => {'id': id, 'name': name};
-  static Person fromRow(Map<String, Object?> r) =>
-      Person(id: r['id'] as String, name: r['name'] as String);
+  /// Last UPI ID used to pay them, or one found in their contact card.
+  String? vpa;
+  String? phone;
+
+  Map<String, Object?> toRow() => {
+    'id': id,
+    'name': name,
+    'vpa': vpa,
+    'phone': phone,
+  };
+  static Person fromRow(Map<String, Object?> r) => Person(
+    id: r['id'] as String,
+    name: r['name'] as String,
+    vpa: r['vpa'] as String?,
+    phone: r['phone'] as String?,
+  );
 }
 
 /// What the app remembers per UPI ID, to pre-select on the next Pay.

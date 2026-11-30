@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:upispendtracker/contacts/contact_picker.dart';
 import 'package:upispendtracker/upi/upi_response.dart';
 import 'package:upispendtracker/upi/upi_uri.dart';
 
@@ -216,5 +217,14 @@ void main() {
       () => UpiPayRequest.parse('upi://pay?pa=a@ybl&p%61=b@ybl'),
       throwsA(isA<UpiParseException>()),
     );
+  });
+
+  test('UPI ID found in a contact card, e-mails ignored', () {
+    expect(
+      findVpa(['faraz@gmail.com', 'UPI: faraz.a@okhdfcbank']),
+      'faraz.a@okhdfcbank',
+    );
+    expect(findVpa(['9876543210@ybl']), '9876543210@ybl');
+    expect(findVpa(['someone@yahoo.co.in', null, 'Home']), isNull);
   });
 }

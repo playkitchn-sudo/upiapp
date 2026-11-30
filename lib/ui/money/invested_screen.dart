@@ -10,8 +10,8 @@ import '../home/home_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/icons.dart';
 
-/// Invested: month switcher, total, split by kind, payments by day.
-/// Investments come only from the Investment type on Pay.
+/// Invested: all-time holdings per type (with what was held before Pause),
+/// then the month switcher, total, split by kind, payments by day.
 class InvestedScreen extends StatefulWidget {
   const InvestedScreen({super.key});
 
@@ -21,6 +21,7 @@ class InvestedScreen extends StatefulWidget {
 
 class _InvestedScreenState extends State<InvestedScreen> {
   int? _mi;
+  bool _edit = false;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +63,18 @@ class _InvestedScreenState extends State<InvestedScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 children: [
+                  _holdings(s, pz),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: TextButton(
+                      onPressed: () => setState(() => _edit = !_edit),
+                      child: Text(
+                        _edit ? 'Done' : 'Add / Edit',
+                        style: inter(15, w: FontWeight.w600, c: pz.accentInk),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
                   MonthSwitcher(
                     mi: mi,
                     first: first,
@@ -210,6 +223,131 @@ class _InvestedScreenState extends State<InvestedScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+extension on _InvestedScreenState {
+  /// All-time total per investment type. In edit mode every type shows a
+  /// field for what was already invested before Pause; it saves as typed.
+  Widget _holdings(AppState s, Pz pz) {
+    final h = s.holdings;
+    final total = h.values.fold(0, (a, b) => a + b);
+    final types = s.categories
+        .where(
+          (c) =>
+              c.group == CatGroup.investment &&
+              (_edit ? !c.hidden : (h[c.id] ?? 0) > 0),
+        )
+        .toList();
+    return PzCard(
+      key: const ValueKey('holdings'),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'All time',
+            style: inter(15, w: FontWeight.w600, c: pz.text),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            inr(total),
+            style: inter(32, w: FontWeight.w600, c: pz.text, h: 38, ls: -0.5),
+          ),
+          if (types.isNotEmpty) const SizedBox(height: 8),
+          for (final c in types)
+            SizedBox(
+              height: _edit ? 52 : 34,
+              child: Row(
+                children: [
+                  PzIcon(
+                    PzIcons.byKey[c.icon] ?? PzIcons.custom,
+                    size: 18,
+                    color: pz.muted,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(c.name, style: inter(14, c: pz.text)),
+                  ),
+                  if (_edit)
+                    SizedBox(
+                      width: 140,
+                      child: _HoldingField(
+                        key: ValueKey('holding-${c.id}'),
+                        paise: s.holdingBefore(c.id),
+                        onChanged: (p) => s.setHoldingBefore(c.id, p),
+                      ),
+                    )
+                  else
+                    Text(
+                      inr(h[c.id]!),
+                      style: inter(14, w: FontWeight.w600, c: pz.text),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HoldingField extends StatefulWidget {
+  const _HoldingField({
+    super.key,
+    required this.paise,
+    required this.onChanged,
+  });
+  final int paise;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  State<_HoldingField> createState() => _HoldingFieldState();
+}
+
+class _HoldingFieldState extends State<_HoldingField> {
+  late final _c = TextEditingController(
+    text: widget.paise > 0 ? fieldFromPaise(widget.paise) : '',
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pz = Pz.of(context);
+    return TextField(
+      // keyboard must not learn payees, names or notes
+      enableIMEPersonalizedLearning: false,
+      enableSuggestions: false,
+      autocorrect: false,
+      controller: _c,
+      textAlign: TextAlign.right,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [IndianAmountFormatter()],
+      style: inter(15, c: pz.text),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: '0',
+        hintStyle: inter(15, c: pz.muted),
+        prefixText: '₹ ',
+        prefixStyle: inter(15, c: pz.text),
+        filled: true,
+        fillColor: pz.chipGround,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(4),
+          borderSide: BorderSide.none,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 10,
+        ),
+      ),
+      onChanged: (v) => widget.onChanged(paiseFromField(v)),
     );
   }
 }

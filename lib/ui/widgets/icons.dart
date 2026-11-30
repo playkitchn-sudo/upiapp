@@ -53,6 +53,10 @@ class PzIcons {
       'M2 7h20v10H2z M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5 M6 12h.01 M18 12h.01';
   static const repay = 'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5';
 
+  static const eye =
+      'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0';
+  static const eyeOff =
+      'M3 3l18 18 M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2 M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6 M9.9 9.9a3 3 0 0 0 4.2 4.2';
   static const byKey = {
     'food': food,
     'transport': transport,

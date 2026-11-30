@@ -103,10 +103,36 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
           personId: p.personId,
         ),
       );
+    } else if (s.personByVpa(vpa) case final who?) {
+      setState(
+        () => _choice = Choice(
+          kind: TxKind.lent,
+          categoryId: _choice.categoryId,
+          personId: who.id,
+        ),
+      );
     } else {
       final first = s.tiles(CatGroup.expense).firstOrNull;
       setState(() => _choice = Choice(categoryId: first?.id ?? 'misc'));
     }
+  }
+
+  /// Choosing a person fills in their UPI ID when none is typed yet.
+  void _onChoice(AppState s, Choice c, bool canEditVpa) {
+    final fill =
+        canEditVpa &&
+        c.kind == TxKind.lent &&
+        c.personId != null &&
+        c.personId != _choice.personId &&
+        !isValidVpa(_vpa.text);
+    setState(() {
+      _choice = c;
+      final v = fill ? s.person(c.personId)?.vpa : null;
+      if (v != null) {
+        _vpa.text = v;
+        if (_paise == null) _amountFocus.requestFocus();
+      }
+    });
   }
 
   String get _name {
@@ -114,6 +140,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     final v = _vpa.text.trim();
     return widget.args.request?.payeeName ??
         widget.args.name ??
+        s.personByVpa(v)?.name ??
         s.payees[v]?.name ??
         v.split('@').first;
   }
@@ -260,7 +287,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
                     const SizedBox(height: 12),
                     CategorizeSection(
                       value: _choice,
-                      onChanged: (c) => setState(() => _choice = c),
+                      onChanged: (c) => _onChoice(s, c, canEditVpa),
                     ),
                     const SizedBox(height: 12),
                     NoteField(controller: _note),

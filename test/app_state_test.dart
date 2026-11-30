@@ -37,6 +37,7 @@ PayDraft draft(
   TxKind kind = TxKind.expense,
   String cat = 'food',
   String vpa = 'tea@oksbi',
+  String? sub,
 }) => PayDraft(
   id: newId(),
   vpa: vpa,
@@ -46,6 +47,7 @@ PayDraft draft(
   source: TxSource.scan,
   startedAt: s.now,
   categoryId: cat,
+  sub: sub,
 );
 
 void main() {
@@ -289,6 +291,104 @@ void main() {
       await s.reloadAfterRestore();
       expect(s.pending, isNull);
       expect(s.txns.length, 1);
+    },
+  );
+
+  test('a UPI ID used for a person is stored both ways', () async {
+    final s = await fresh();
+    final ravi = await s.addPerson('Ravi');
+    final d = draft(s, 50000, kind: TxKind.lent, vpa: 'ravi@okaxis');
+    await s.recordPayment(
+      PayDraft(
+        id: d.id,
+        vpa: d.vpa,
+        name: 'Ravi',
+        amountPaise: d.amountPaise,
+        kind: TxKind.lent,
+        source: TxSource.upiId,
+        startedAt: s.now,
+        personId: ravi.id,
+      ),
+      success: true,
+    );
+    expect(s.person(ravi.id)!.vpa, 'ravi@okaxis');
+    expect(s.personByVpa('RAVI@okaxis')?.id, ravi.id);
+    // The same UPI ID moved to another person leaves the first one.
+    final ravi2 = await s.addPerson('Ravi K');
+    await s.linkVpa(ravi2.id, 'ravi@okaxis');
+    expect(s.person(ravi.id)!.vpa, isNull);
+    expect(s.personByVpa('ravi@okaxis')?.id, ravi2.id);
+  });
+
+  test('contact pick matches by UPI ID, phone, then name', () async {
+    final s = await fresh();
+    final a = await s.personFromContact('Faraz', phone: '+91 98765 43210');
+    final b = await s.personFromContact(
+      'Faraz Ahmed',
+      phone: '09876543210',
+      vpa: 'faraz@ybl',
+    );
+    expect(b.id, a.id);
+    expect(s.person(a.id)!.vpa, 'faraz@ybl');
+    final c = await s.personFromContact('F', vpa: 'faraz@ybl');
+    expect(c.id, a.id);
+    expect(s.people.length, 1);
+  });
+
+  test('existing investments add to holdings, not to the balance', () async {
+    final s = await fresh();
+    await s.setHoldingBefore('sip', 2500000);
+    await s.recordPayment(
+      draft(s, 500000, kind: TxKind.investment, sub: 'sip'),
+      success: true,
+    );
+    expect(s.holdings['sip'], 3000000);
+    expect(s.balance, 1845000 - 500000);
+    await s.setHoldingBefore('sip', null);
+    expect(s.holdings['sip'], 500000);
+  });
+
+  test('Correct: a payment made outside the app can be money lent', () async {
+    final s = await fresh();
+    final p = await s.addPerson('Faraz');
+    await s.correctBalance(
+      1845000 - 200000,
+      CorrectMode.spent,
+      spentAs: TxKind.lent,
+      personId: p.id,
+    );
+    expect(s.balance, 1845000 - 200000);
+    expect(s.owed[p.id], 200000);
+    expect(s.budgetLeft, 1000000);
+  });
+
+  test(
+    'upgrade from the first version keeps people and adds UPI IDs',
+    () async {
+      sqfliteFfiInit();
+      final path = '${Directory.systemTemp.createTempSync('pz').path}/u.db';
+      var db = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, _) async {
+            await db.execute(
+              'CREATE TABLE people(id TEXT PRIMARY KEY, name TEXT NOT NULL)',
+            );
+            await db.insert('people', {'id': 'p1', 'name': 'Ravi'});
+          },
+        ),
+      );
+      await db.close();
+      db = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(version: 2, onUpgrade: upgradeSchema),
+      );
+      await db.update('people', {'vpa': 'ravi@okaxis'});
+      final rows = await db.query('people');
+      expect(rows.single['name'], 'Ravi');
+      expect(rows.single['vpa'], 'ravi@okaxis');
+      await db.close();
     },
   );
 }

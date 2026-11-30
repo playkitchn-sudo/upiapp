@@ -167,7 +167,7 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
             const MethodChannel('upi_spend_tracker/contacts'),
-            (c) async => picked,
+            (c) async => picked == null ? null : {'name': picked},
           );
       final s = (await t.runAsync(() async {
         final s = await blank();
@@ -210,4 +210,113 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+
+  Future<AppState> ready(WidgetTester t) async {
+    await t.binding.setSurfaceSize(const Size(400, 860));
+    return (await t.runAsync(() async {
+      final s = await blank();
+      await s.completeSetup(
+        name: 'A',
+        balancePaise: 1845000,
+        budgetPaise: null,
+        sms: false,
+        fixedItems: [],
+      );
+      return s;
+    }))!;
+  }
+
+  Future<void> waitFor(WidgetTester t, bool Function() done) async {
+    for (var i = 0; i < 40 && !done(); i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await t.pump();
+    }
+    await settle(t);
+  }
+
+  testWidgets('eye button hides and shows the balance', (t) async {
+    final s = await ready(t);
+    await t.pumpWidget(PauseApp(state: s));
+    await settle(t);
+    expect(find.text('₹18,450'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('hide-balance')));
+    await waitFor(t, () => s.hideBalance);
+    expect(find.text('₹18,450'), findsNothing);
+    expect(find.text('₹ ••••'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('hide-balance')));
+    await waitFor(t, () => !s.hideBalance);
+    expect(find.text('₹18,450'), findsOneWidget);
+  });
+
+  testWidgets('Fixed: one tap on Add saves the new item', (t) async {
+    final s = await ready(t);
+    await t.pumpWidget(PauseApp(state: s));
+    await settle(t);
+    await t.tap(find.text('Fixed this month').first);
+    await settle(t);
+    await t.tap(find.text('Add / Edit'));
+    await settle(t);
+    final card = find.byKey(const ValueKey('fixed-add'));
+    expect(card, findsOneWidget);
+    Finder field(String hint) => find.descendant(
+      of: card,
+      matching: find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == hint,
+      ),
+    );
+    await t.enterText(field('Name'), 'Rent');
+    await t.enterText(field('Amount'), '9000');
+    await t.enterText(field('Day'), '5');
+    await t.pump();
+    await t.tap(find.descendant(of: card, matching: find.text('Add')));
+    await waitFor(t, () => s.fixed.isNotEmpty);
+    expect(s.fixed.single.name, 'Rent');
+    expect(card, findsNothing);
+    expect(find.text('Rent'), findsOneWidget);
+  });
+
+  testWidgets('Pay: choosing a person fills their UPI ID', (t) async {
+    final s = await ready(t);
+    await t.runAsync(() async {
+      final p = await s.addPerson('Faraz');
+      await s.linkVpa(p.id, 'faraz@ybl');
+    });
+    await t.pumpWidget(PauseApp(state: s));
+    await settle(t);
+    await t.tap(find.text('Pay UPI ID').first);
+    await settle(t);
+    await t.tap(find.text('Lent'));
+    await settle(t);
+    await t.tap(find.text('Faraz').first);
+    await settle(t);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.controller?.text == 'faraz@ybl',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Pay: typing a known UPI ID picks the person', (t) async {
+    final s = await ready(t);
+    await t.runAsync(() async {
+      final p = await s.addPerson('Faraz');
+      await s.linkVpa(p.id, 'faraz@ybl');
+    });
+    await t.pumpWidget(PauseApp(state: s));
+    await settle(t);
+    await t.tap(find.text('Pay UPI ID').first);
+    await settle(t);
+    await t.enterText(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == 'UPI ID',
+      ),
+      'faraz@ybl',
+    );
+    await settle(t);
+    expect(find.text('Faraz'), findsWidgets);
+    expect(find.text('Person'), findsOneWidget);
+  });
 }

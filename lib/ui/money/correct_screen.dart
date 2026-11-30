@@ -1,13 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../widgets/common.dart';
+import '../pay/categorize.dart';
 import '../widgets/tiles.dart';
 
-/// Correct: type what the bank shows. A gap becomes Spent (with a category),
-/// Received, or Just fix (not counted in Insights).
+/// Correct: type what the bank shows. A gap becomes Spent (an expense, an
+/// investment, or money lent to someone, for payments made outside the
+/// app), Received, or Just fix (not counted in Insights).
 class CorrectScreen extends StatefulWidget {
   const CorrectScreen({super.key});
 
@@ -18,7 +19,7 @@ class CorrectScreen extends StatefulWidget {
 class _CorrectScreenState extends State<CorrectScreen> {
   late final TextEditingController _bank;
   int _mode = 0; // 0 = Spent/Received, 1 = Just fix
-  String _cat = 'misc';
+  Choice _choice = const Choice(categoryId: 'misc');
   bool _done = false;
 
   @override
@@ -40,7 +41,14 @@ class _CorrectScreenState extends State<CorrectScreen> {
     final mode = _mode == 1
         ? CorrectMode.justFix
         : (gap < 0 ? CorrectMode.spent : CorrectMode.received);
-    await AppScope.read(context).correctBalance(target, mode, categoryId: _cat);
+    await AppScope.read(context).correctBalance(
+      target,
+      mode,
+      spentAs: _choice.kind,
+      categoryId: _choice.categoryId,
+      sub: _choice.sub,
+      personId: _choice.personId,
+    );
     await Future<void>.delayed(const Duration(milliseconds: 1000));
     if (mounted) Navigator.pop(context);
   }
@@ -57,10 +65,6 @@ class _CorrectScreenState extends State<CorrectScreen> {
         ? s.balance
         : typed;
     final gap = _done ? 0 : target - s.balance;
-    final tiles = [
-      for (final c in s.tiles(CatGroup.expense))
-        TileItem(id: c.id, label: c.label, icon: c.icon),
-    ];
 
     return Scaffold(
       backgroundColor: pz.ground,
@@ -113,32 +117,19 @@ class _CorrectScreenState extends State<CorrectScreen> {
                     child: gap < 0 && _mode == 0
                         ? Padding(
                             padding: const EdgeInsets.only(top: 12),
-                            child: PzCard(
-                              padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const PzLabel(
-                                    'Category',
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  TileGrid(
-                                    items: tiles,
-                                    selectedId: _cat,
-                                    onPick: (id) => setState(() => _cat = id),
-                                  ),
-                                ],
-                              ),
+                            child: CategorizeSection(
+                              value: _choice,
+                              onChanged: (c) => setState(() => _choice = c),
                             ),
                           )
                         : const SizedBox(width: double.infinity),
                   ),
                   const SizedBox(height: 20),
                   PzPrimaryButton(
-                    onPressed: gap == 0 ? null : () => _apply(target, gap),
+                    onPressed:
+                        gap == 0 || (gap < 0 && _mode == 0 && !_choice.complete)
+                        ? null
+                        : () => _apply(target, gap),
                     child: Text(
                       gap == 0 ? 'Update' : 'Update to ${inr(target)}',
                     ),

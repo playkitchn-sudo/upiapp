@@ -233,8 +233,34 @@ class MainActivity : FlutterActivity() {
                     ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
             } catch (e: Exception) {
                 null
+            } ?: return res.success(null)
+            // The card's other rows (phone, notes, custom fields), where a
+            // UPI ID may be written. Some phones don't allow this without
+            // the contacts permission; then only the name comes back.
+            var phone: String? = null
+            val rows = ArrayList<String>()
+            try {
+                val entity = Uri.withAppendedPath(uri, ContactsContract.Contacts.Entity.CONTENT_DIRECTORY)
+                contentResolver.query(
+                    entity,
+                    arrayOf(ContactsContract.Contacts.Entity.MIMETYPE, ContactsContract.Contacts.Entity.DATA1),
+                    null, null, null,
+                )?.use { c ->
+                    while (c.moveToNext() && rows.size < 50) {
+                        val mime = c.getString(0)
+                        val v = c.getString(1)
+                        if (v == null) {
+                            // empty row
+                        } else if (mime == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE) {
+                            if (phone == null) phone = v
+                        } else if (v.length <= 500) {
+                            rows.add(v)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
             }
-            return res.success(name)
+            return res.success(mapOf("name" to name, "phone" to phone, "data" to rows))
         }
         if (req != requestCode) return
         val res = pending ?: return

@@ -58,7 +58,7 @@ jobs:
           pw=$(cat ~/.pause-ci-key/pw)
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=pause\nkeyPassword=%s\n' \
             "$HOME/.pause-ci-key/ci.jks" "$pw" "$pw" > android/key.properties
-          flutter build apk --release --target-platform android-arm64
+          flutter build apk --release --target-platform android-arm64 --build-number ${{ github.run_number }}
           cp build/app/outputs/flutter-apk/app-release.apk "pause-${{ github.run_number }}.apk"
           rm android/key.properties
       - name: Publish APK

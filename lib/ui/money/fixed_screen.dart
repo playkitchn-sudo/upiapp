@@ -27,7 +27,6 @@ class _FixedScreenState extends State<FixedScreen> {
   bool _edit = false;
   String? _open;
   final _new = FixedDraft();
-  bool _adding = false;
 
   @override
   Widget build(BuildContext context) {
@@ -100,35 +99,39 @@ class _FixedScreenState extends State<FixedScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  PzCard(
-                    child: Column(
-                      children: [
-                        if (!_edit)
-                          for (var i = 0; i < items.length; i++)
-                            _viewRow(
-                              pz,
-                              items[i].item,
-                              items[i].paid,
-                              sub(items[i].item, items[i].paid),
-                              i == 0,
-                            ),
-                        if (_edit) ...[
-                          for (var i = 0; i < s.fixed.length; i++)
-                            _editRow(s, pz, s.fixed[i], i == 0),
-                          _addRow(s, pz),
+                  if (!_edit || s.fixed.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    PzCard(
+                      child: Column(
+                        children: [
+                          if (!_edit)
+                            for (var i = 0; i < items.length; i++)
+                              _viewRow(
+                                pz,
+                                items[i].item,
+                                items[i].paid,
+                                sub(items[i].item, items[i].paid),
+                                i == 0,
+                              ),
+                          if (_edit)
+                            for (var i = 0; i < s.fixed.length; i++)
+                              _editRow(s, pz, s.fixed[i], i == 0),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
+                  if (_edit) ...[const SizedBox(height: 20), _addCard(s, pz)],
                   const SizedBox(height: 12),
                   Center(
                     child: TextButton(
-                      onPressed: () => setState(() {
-                        _edit = !_edit;
-                        _open = null;
-                        _adding = false;
-                      }),
+                      onPressed: () async {
+                        // a filled-in new item is never lost on Done
+                        if (_edit && _new.valid) await _saveNew(s);
+                        setState(() {
+                          _edit = !_edit;
+                          _open = null;
+                        });
+                      },
                       child: Text(
                         _edit ? 'Done' : 'Add / Edit',
                         style: inter(15, w: FontWeight.w600, c: pz.accentInk),
@@ -309,54 +312,40 @@ class _FixedScreenState extends State<FixedScreen> {
     );
   }
 
-  Widget _addRow(AppState s, Pz pz) {
-    return Container(
-      decoration: BoxDecoration(
-        border: s.fixed.isEmpty
-            ? null
-            : Border(top: BorderSide(color: pz.line)),
-      ),
+  Future<void> _saveNew(AppState s) async {
+    await s.putFixed(_new.build(s.monthIndex));
+    _new.clear();
+    _formKey++;
+  }
+
+  int _formKey = 0;
+
+  /// The new item sits in its own card below the list, with one Add that
+  /// saves and closes.
+  Widget _addCard(AppState s, Pz pz) {
+    return PzCard(
+      key: const ValueKey('fixed-add'),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AnimatedSize(
-            duration: const Duration(milliseconds: 500),
-            curve: pzEase,
-            alignment: Alignment.topCenter,
-            child: _adding
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                    child: FixedForm(
-                      draft: _new,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  )
-                : const SizedBox(width: double.infinity),
+          FixedForm(
+            key: ValueKey('fixed-form-$_formKey'),
+            draft: _new,
+            onChanged: (_) => setState(() {}),
           ),
-          TextButton.icon(
-            onPressed: !_adding
-                ? () => setState(() => _adding = true)
-                : _new.valid
+          const SizedBox(height: 12),
+          PzPrimaryButton(
+            onPressed: _new.valid
                 ? () async {
-                    await s.putFixed(_new.build(s.monthIndex));
+                    await _saveNew(s);
                     setState(() {
-                      _adding = false;
-                      _new.clear();
+                      _edit = false;
+                      _open = null;
                     });
                   }
                 : null,
-            icon: PzIcon(
-              PzIcons.add,
-              size: 18,
-              color: _adding && !_new.valid ? pz.line : pz.accentInk,
-            ),
-            label: Text(
-              'Add',
-              style: inter(
-                15,
-                w: FontWeight.w600,
-                c: _adding && !_new.valid ? pz.muted : pz.accentInk,
-              ),
-            ),
+            child: const Text('Add'),
           ),
         ],
       ),

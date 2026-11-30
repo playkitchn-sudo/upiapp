@@ -125,16 +125,13 @@ class _CategorizeSectionState extends State<CategorizeSection> {
   /// Lent: pick the person from the phone's contacts; if nothing is picked,
   /// type the name instead.
   Future<void> _addPerson(AppState s) async {
-    final name = await ContactPicker.pickName();
+    final c = await ContactPicker.pick();
     if (!mounted) return;
-    if (name == null) {
+    if (c == null) {
       setState(() => _naming = true);
       return;
     }
-    final existing = s.people
-        .where((p) => p.name.toLowerCase() == name.toLowerCase())
-        .firstOrNull;
-    final p = existing ?? await s.addPerson(name);
+    final p = await s.personFromContact(c.name, phone: c.phone, vpa: c.vpa);
     widget.onChanged(widget.value.copyWith(personId: p.id));
     setState(() => _cascade++);
   }

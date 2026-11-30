@@ -138,28 +138,66 @@ class PzHeader extends StatelessWidget {
                     if (hero != null)
                       SizedBox(height: 72, child: Center(child: hero))
                     else
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onBalanceTap,
-                        child: Semantics(
-                          button: onBalanceTap != null,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 6,
+                      Builder(
+                        builder: (context) {
+                          final s = context
+                              .dependOnInheritedWidgetOfExactType<AppScope>()
+                              ?.notifier;
+                          final hidden = s?.hideBalance ?? false;
+                          final style = inter(
+                            52,
+                            w: FontWeight.w300,
+                            c: Colors.white,
+                            h: 60,
+                            ls: -1.5,
+                          );
+                          return SizedBox(
+                            width: double.infinity,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: onBalanceTap,
+                                  child: Semantics(
+                                    button: onBalanceTap != null,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 20,
+                                        vertical: 6,
+                                      ),
+                                      child: hidden
+                                          ? Text('₹ ••••', style: style)
+                                          : RollingAmount(
+                                              balance,
+                                              style: style,
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                                if (s != null)
+                                  Positioned(
+                                    right: 8,
+                                    child: IconButton(
+                                      key: const ValueKey('hide-balance'),
+                                      tooltip: hidden
+                                          ? 'Show balance'
+                                          : 'Hide balance',
+                                      onPressed: s.toggleHideBalance,
+                                      icon: PzIcon(
+                                        hidden ? PzIcons.eyeOff : PzIcons.eye,
+                                        size: 20,
+                                        color: Colors.white.withValues(
+                                          alpha: 0.7,
+                                        ),
+                                        stroke: 1.8,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                            child: RollingAmount(
-                              balance,
-                              style: inter(
-                                52,
-                                w: FontWeight.w300,
-                                c: Colors.white,
-                                h: 60,
-                                ls: -1.5,
-                              ),
-                            ),
-                          ),
-                        ),
+                          );
+                        },
                       ),
                     ?below,
                   ],

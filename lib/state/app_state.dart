@@ -137,6 +137,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Balance masked in the header (for scanning in public).
+  bool get hideBalance => _s['hide_balance'] == '1';
+  Future<void> toggleHideBalance() async {
+    await _set('hide_balance', hideBalance ? null : '1');
+    notifyListeners();
+  }
+
   String? get accountTail => _s['account_tail'];
 
   Future<void> _setBalance(int paise, {DateTime? at}) async {
@@ -185,6 +192,34 @@ class AppState extends ChangeNotifier {
   int? get budgetLeft => budget == null ? null : budget! - spentThisMonth;
   int get daysLeft => daysInMonth(monthIndex) - now.day + 1;
   int get investedThisMonth => st.investedIn(txns, monthIndex);
+
+  /// Investments held from before Pause, per investment type. They don't
+  /// touch the bank balance or the budget.
+  int holdingBefore(String typeId) =>
+      int.tryParse(_s['holding_$typeId'] ?? '') ?? 0;
+  Future<void> setHoldingBefore(String typeId, int? paise) async {
+    await _set(
+      'holding_$typeId',
+      paise == null || paise <= 0 ? null : '$paise',
+    );
+    notifyListeners();
+  }
+
+  /// All-time invested per type: what was held before plus what was paid
+  /// in through Pause.
+  Map<String, int> get holdings {
+    final m = <String, int>{};
+    for (final c in categories.where((c) => c.group == CatGroup.investment)) {
+      final v = holdingBefore(c.id);
+      if (v > 0) m[c.id] = v;
+    }
+    for (final t in txns) {
+      if (t.kind != TxKind.investment || !t.ok) continue;
+      m[t.sub ?? ''] = (m[t.sub ?? ''] ?? 0) + t.amountPaise;
+    }
+    return m;
+  }
+
   Map<String, int> get owed => st.owedByPerson(txns);
   int get owedTotal => owed.values.fold(0, (a, b) => a + b);
 
@@ -202,6 +237,32 @@ class AppState extends ChangeNotifier {
       if (p.id == id) return p;
     }
     return null;
+  }
+
+  /// The person this UPI ID belongs to, if it was ever used for them.
+  Person? personByVpa(String? vpa) {
+    final v = vpa?.trim().toLowerCase();
+    if (v == null || v.isEmpty) return null;
+    for (final p in people) {
+      if (p.vpa?.toLowerCase() == v) return p;
+    }
+    return null;
+  }
+
+  /// Stores a UPI ID against a person. One UPI ID belongs to one person.
+  Future<void> linkVpa(String? personId, String? vpa) async {
+    final v = vpa?.trim();
+    final p = person(personId);
+    if (p == null || v == null || v.isEmpty || p.vpa == v) return;
+    for (final o in people) {
+      if (o.id != p.id && o.vpa?.toLowerCase() == v.toLowerCase()) {
+        o.vpa = null;
+        await repo.putPerson(o);
+      }
+    }
+    p.vpa = v;
+    await repo.putPerson(p);
+    notifyListeners();
   }
 
   List<Category> tiles(CatGroup g) =>
@@ -297,6 +358,7 @@ class AppState extends ChangeNotifier {
     );
     await _addTxn(t);
     await _remember(d.vpa, d.name, d.kind, d.categoryId, d.sub, d.personId);
+    if (success && d.kind == TxKind.lent) await linkVpa(d.personId, d.vpa);
     if (d.fixedId != null && success) {
       final f = fixed.where((x) => x.id == d.fixedId).firstOrNull;
       if (f != null && f.payeeVpa != d.vpa) {
@@ -337,6 +399,9 @@ class AppState extends ChangeNotifier {
         t.sub,
         t.personId,
       );
+      if (t.kind == TxKind.lent && t.status == TxStatus.success) {
+        await linkVpa(t.personId, t.payeeVpa);
+      }
     }
     notifyListeners();
   }
@@ -369,11 +434,16 @@ class AppState extends ChangeNotifier {
     int bankPaise,
     CorrectMode mode, {
     String? categoryId,
+    TxKind spentAs = TxKind.expense,
+    String? sub,
+    String? personId,
   }) async {
     final gap = bankPaise - balance;
     if (gap == 0) return;
+    // A payment made outside the app (e.g. to a person) can be recorded as
+    // an expense, an investment or money lent.
     final kind = switch (mode) {
-      CorrectMode.spent => TxKind.expense,
+      CorrectMode.spent => spentAs,
       CorrectMode.received => TxKind.moneyIn,
       CorrectMode.justFix => gap < 0 ? TxKind.adjustOut : TxKind.adjustIn,
     };
@@ -385,6 +455,8 @@ class AppState extends ChangeNotifier {
       kind: kind,
       source: TxSource.correction,
       categoryId: kind == TxKind.expense ? (categoryId ?? 'misc') : null,
+      sub: kind == TxKind.investment ? sub : null,
+      personId: kind == TxKind.lent ? personId : null,
       inSource: kind == TxKind.moneyIn ? InSource.received : null,
     );
     await repo.putTxn(t);
@@ -422,11 +494,44 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Person> addPerson(String name) async {
-    final p = Person(id: newId(), name: name.trim());
+  Future<Person> addPerson(String name, {String? vpa, String? phone}) async {
+    final p = Person(id: newId(), name: name.trim(), vpa: vpa, phone: phone);
     people.add(p);
     await repo.putPerson(p);
     notifyListeners();
+    return p;
+  }
+
+  /// The person for a picked contact: matched by UPI ID, then phone, then
+  /// name, filling in what the contact card adds; otherwise a new person.
+  Future<Person> personFromContact(
+    String name, {
+    String? phone,
+    String? vpa,
+  }) async {
+    String digits(String? x) {
+      final d = (x ?? '').replaceAll(RegExp(r'\D'), '');
+      return d.length > 10 ? d.substring(d.length - 10) : d;
+    }
+
+    final ph = digits(phone);
+    final p =
+        personByVpa(vpa) ??
+        (ph.length < 10
+            ? null
+            : people.where((x) => digits(x.phone) == ph).firstOrNull) ??
+        people
+            .where((x) => x.name.toLowerCase() == name.trim().toLowerCase())
+            .firstOrNull;
+    if (p == null) return addPerson(name, vpa: vpa, phone: phone);
+    var changed = false;
+    if (p.phone == null && phone != null) {
+      p.phone = phone;
+      changed = true;
+    }
+    if (changed) await repo.putPerson(p);
+    if (p.vpa == null && vpa != null) await linkVpa(p.id, vpa);
+    if (changed) notifyListeners();
     return p;
   }
 

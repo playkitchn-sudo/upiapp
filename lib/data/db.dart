@@ -9,7 +9,7 @@ import 'models.dart';
 
 const _dbName = 'pause.db';
 const _keyName = 'pause_db_key_v1';
-const _schemaVersion = 1;
+const _schemaVersion = 2;
 
 /// Opens the app database, encrypted with SQLCipher. The 256-bit key is made
 /// once on the phone and kept in Android Keystore-backed storage, so the
@@ -31,6 +31,7 @@ Future<Database> openEncryptedDb() async {
     version: _schemaVersion,
     onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
     onCreate: (db, _) => createSchema(db),
+    onUpgrade: upgradeSchema,
   );
 }
 
@@ -59,7 +60,7 @@ Future<void> createSchema(DatabaseExecutor db) async {
       short TEXT, icon TEXT NOT NULL, ord INTEGER NOT NULL, hidden INTEGER NOT NULL)''',
   );
   await db.execute(
-    'CREATE TABLE people(id TEXT PRIMARY KEY, name TEXT NOT NULL)',
+    'CREATE TABLE people(id TEXT PRIMARY KEY, name TEXT NOT NULL, vpa TEXT, phone TEXT)',
   );
   await db.execute('''
     CREATE TABLE payees(
@@ -73,6 +74,14 @@ Future<void> createSchema(DatabaseExecutor db) async {
   await db.execute('CREATE TABLE settings(k TEXT PRIMARY KEY, v TEXT)');
   for (final c in kDefaultCategories) {
     await db.insert('categories', c.toRow());
+  }
+}
+
+/// Keeps the user's data when an update changes the tables.
+Future<void> upgradeSchema(Database db, int from, int to) async {
+  if (from < 2) {
+    await db.execute('ALTER TABLE people ADD COLUMN vpa TEXT');
+    await db.execute('ALTER TABLE people ADD COLUMN phone TEXT');
   }
 }
 
@@ -256,7 +265,7 @@ const kBackupColumns = <String, Set<String>>{
     'in_source',
   },
   'categories': {'id', 'grp', 'name', 'short', 'icon', 'ord', 'hidden'},
-  'people': {'id', 'name'},
+  'people': {'id', 'name', 'vpa', 'phone'},
   'payees': {'vpa', 'name', 'kind', 'category_id', 'sub', 'person_id'},
   'fixed': {
     'id',
