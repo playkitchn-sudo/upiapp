@@ -90,22 +90,9 @@ class _PzTileState extends State<PzTile> with SingleTickerProviderStateMixin {
     final pz = Pz.of(context);
     final sel = widget.selected;
     final it = widget.item;
-    final person = it.initials != null;
     Widget glyph;
     if (it.initials != null) {
-      // People: selection is a round ring around the avatar, not a box.
-      glyph = AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: sel ? pz.selLine : Colors.transparent,
-            width: 2,
-          ),
-        ),
-        child: PzAvatar(it.label, size: 32, ring: true),
-      );
+      glyph = PzAvatar(it.label, size: 34, ring: true);
     } else {
       glyph = Container(
         width: 32,
@@ -135,10 +122,10 @@ class _PzTileState extends State<PzTile> with SingleTickerProviderStateMixin {
               duration: const Duration(milliseconds: 250),
               height: widget.height,
               decoration: BoxDecoration(
-                color: sel && !person ? pz.selFill : Colors.transparent,
+                color: sel ? pz.selFill : Colors.transparent,
                 borderRadius: BorderRadius.circular(4),
                 border: Border.all(
-                  color: sel && !person ? pz.selLine : Colors.transparent,
+                  color: sel ? pz.selLine : Colors.transparent,
                   width: 1.5,
                 ),
               ),
