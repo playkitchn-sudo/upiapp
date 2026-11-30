@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../data/db.dart';
 import '../data/models.dart';
+import '../upi/upi_uri.dart';
 import '../logic/stats.dart' as st;
 import '../sms/bank_sms_parser.dart';
 
@@ -105,7 +106,32 @@ class AppState extends ChangeNotifier {
     } else {
       accountId = _s['account_id'] ?? snap.accounts.first['id'] as String;
     }
+    await _backfillVpas();
     notifyListeners();
+  }
+
+  /// People added before UPI IDs were stored get the UPI ID of their latest
+  /// payment (paid, failed or blocked: it is still their UPI ID).
+  Future<void> _backfillVpas() async {
+    final taken = {for (final p in people) ?p.vpa?.toLowerCase()};
+    final latest = [...txns]..sort((a, b) => b.at.compareTo(a.at));
+    for (final p in people.where((p) => p.vpa == null)) {
+      final v =
+          latest
+              .where(
+                (t) =>
+                    t.personId == p.id &&
+                    t.payeeVpa != null &&
+                    isValidVpa(t.payeeVpa!),
+              )
+              .firstOrNull
+              ?.payeeVpa ??
+          payees.values.where((x) => x.personId == p.id).firstOrNull?.vpa;
+      if (v == null || taken.contains(v.toLowerCase())) continue;
+      p.vpa = v;
+      taken.add(v.toLowerCase());
+      await repo.putPerson(p);
+    }
   }
 
   Future<void> _set(String k, String? v) async {
@@ -358,7 +384,7 @@ class AppState extends ChangeNotifier {
     );
     await _addTxn(t);
     await _remember(d.vpa, d.name, d.kind, d.categoryId, d.sub, d.personId);
-    if (success && d.kind == TxKind.lent) await linkVpa(d.personId, d.vpa);
+    if (d.kind == TxKind.lent) await linkVpa(d.personId, d.vpa);
     if (d.fixedId != null && success) {
       final f = fixed.where((x) => x.id == d.fixedId).firstOrNull;
       if (f != null && f.payeeVpa != d.vpa) {
@@ -399,7 +425,7 @@ class AppState extends ChangeNotifier {
         t.sub,
         t.personId,
       );
-      if (t.kind == TxKind.lent && t.status == TxStatus.success) {
+      if (t.kind == TxKind.lent) {
         await linkVpa(t.personId, t.payeeVpa);
       }
     }

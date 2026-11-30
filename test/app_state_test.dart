@@ -417,4 +417,32 @@ void main() {
       expect(s.txns.length, 1);
     },
   );
+
+  test(
+    'people from before UPI IDs were stored get theirs back on start',
+    () async {
+      final s = await fresh();
+      final salna = await s.addPerson('Salna');
+      // An old blocked payment: recorded as failed, before vpa existed.
+      await s.recordPayment(
+        PayDraft(
+          id: newId(),
+          vpa: 'salna@okaxis',
+          name: 'Salna',
+          amountPaise: 50000,
+          kind: TxKind.lent,
+          source: TxSource.upiId,
+          startedAt: s.now,
+          personId: salna.id,
+        ),
+        success: false,
+      );
+      salna.vpa = null;
+      await s.repo.putPerson(salna);
+      final again = AppState(s.repo, clock: () => clock);
+      await again.load();
+      expect(again.person(salna.id)!.vpa, 'salna@okaxis');
+      expect(again.personByVpa('salna@okaxis')?.name, 'Salna');
+    },
+  );
 }

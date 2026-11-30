@@ -197,6 +197,9 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
       fixedId: widget.args.fixedId,
     );
     await s.setPending(draft);
+    // The UPI ID belongs to this person from the first try, whatever the
+    // UPI app does with the payment.
+    if (draft.kind == TxKind.lent) await s.linkVpa(draft.personId, draft.vpa);
     // UPI apps refuse person-to-person payments that another app starts.
     // For a person, Pause copies the UPI ID and opens the UPI app; the user
     // pays there, and Pause asks if it went through when they come back
