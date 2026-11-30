@@ -242,11 +242,14 @@ void main() {
     await settle(t);
     expect(find.text('₹18,450'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('hide-balance')));
-    await waitFor(t, () => s.hideBalance);
+    // The setting flips before the database write and rebuild finish, so
+    // wait for the screen itself (slow CI machines).
+    await waitFor(t, () => find.text('₹ ••••').evaluate().isNotEmpty);
     expect(find.text('₹18,450'), findsNothing);
     expect(find.text('₹ ••••'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('hide-balance')));
-    await waitFor(t, () => !s.hideBalance);
+    await waitFor(t, () => find.text('₹18,450').evaluate().isNotEmpty);
+    expect(s.hideBalance, isFalse);
     expect(find.text('₹18,450'), findsOneWidget);
   });
 
