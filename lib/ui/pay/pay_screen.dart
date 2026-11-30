@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
@@ -195,6 +197,11 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
       fixedId: widget.args.fixedId,
     );
     await s.setPending(draft);
+    // UPI apps refuse person-to-person payments that another app starts.
+    // For a person, Pause copies the UPI ID and opens the UPI app; the user
+    // pays there, and Pause asks if it went through when they come back
+    // (the bank SMS then confirms it).
+    if (!req.isMerchant) return _payInUpiApp(s, req, draft, amount);
     final opened = DateTime.now();
     UpiResponse res;
     try {
@@ -237,6 +244,42 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
       default:
         await s.setPending(null);
         _rollBack();
+    }
+  }
+
+  Completer<void>? _back;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _back?.complete();
+    _back = state == AppLifecycleState.resumed ? null : _back;
+  }
+
+  Future<void> _payInUpiApp(
+    AppState s,
+    UpiPayRequest req,
+    PayDraft draft,
+    int amount,
+  ) async {
+    await Clipboard.setData(ClipboardData(text: req.payeeVpa));
+    final back = _back = Completer<void>();
+    try {
+      await UpiChannel.open(await preferredUpiApp(s));
+    } on UpiLaunchException {
+      _back = null;
+      await s.setPending(null);
+      _rollBack();
+      return;
+    }
+    await back.future;
+    if (!mounted) return;
+    final yes = await askDidItGoThrough(context, amount, _name);
+    if (yes) {
+      await s.recordPayment(draft, success: true);
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } else {
+      await s.setPending(null);
+      _rollBack();
     }
   }
 

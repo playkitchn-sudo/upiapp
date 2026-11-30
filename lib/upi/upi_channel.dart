@@ -31,6 +31,18 @@ class UpiChannel {
     ];
   }
 
+  /// Opens the UPI app itself (no payment link), for paying a person there.
+  static Future<void> open(String package) async {
+    try {
+      await _ch.invokeMethod<bool>('open', {'package': package});
+    } on PlatformException catch (e) {
+      throw UpiLaunchException(
+        e.code,
+        e.message ?? 'Could not open the UPI app.',
+      );
+    }
+  }
+
   /// Opens [uri] in [package] (PhonePe or BHIM only) and waits for
   /// the UPI app to return.
   static Future<UpiResponse> pay(String uri, {String? package}) async {

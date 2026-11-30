@@ -53,6 +53,27 @@ class MainActivity : FlutterActivity() {
                         val pkg = call.argument<String>("package")
                         pay(uri, pkg, result)
                     }
+                    // Person payments: UPI apps refuse them when another app
+                    // starts them, so the UPI app is just opened and the user
+                    // pays there.
+                    "open" -> {
+                        val pkg = call.argument<String>("package")
+                        if (pkg.isNullOrEmpty() || installedUpiApps().none { it["package"] == pkg }) {
+                            result.error("bad_app", "Not an installed UPI app.", null)
+                        } else {
+                            val launch = packageManager.getLaunchIntentForPackage(pkg)
+                            if (launch == null) {
+                                result.error("not_installed", "That UPI app can't be opened.", null)
+                            } else {
+                                try {
+                                    startActivity(launch)
+                                    result.success(true)
+                                } catch (e: Exception) {
+                                    result.error("not_installed", "That UPI app can't be opened.", null)
+                                }
+                            }
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

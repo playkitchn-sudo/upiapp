@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -7,6 +8,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:upispendtracker/data/db.dart';
 import 'package:upispendtracker/main.dart';
 import 'package:upispendtracker/state/app_state.dart';
+import 'package:upispendtracker/ui/pay/pay_screen.dart';
+import 'package:upispendtracker/upi/upi_uri.dart';
 
 Future<void> settle(WidgetTester t, [int n = 6]) async {
   for (var i = 0; i < n; i++) {
@@ -21,12 +24,40 @@ Finder hint(String h) => find.byWidgetPredicate(
   (w) => w is TextField && w.decoration?.hintText == h,
 );
 
+Future<AppState> blankState() async {
+  sqfliteFfiInit();
+  final db = await databaseFactoryFfi.openDatabase(
+    '${Directory.systemTemp.createTempSync('pzp').path}/t.db',
+    options: OpenDatabaseOptions(
+      version: 1,
+      onCreate: (db, _) => createSchema(db),
+    ),
+  );
+  final s = AppState(Repo(db));
+  await s.load();
+  return s;
+}
+
+Future<void> waitUntil(WidgetTester t, bool Function() done) async {
+  for (var i = 0; i < 40 && !done(); i++) {
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await t.pump(const Duration(milliseconds: 300));
+  }
+  await settle(t);
+}
+
 void main() {
   final launched = <String>[];
   final packages = <String?>[];
+  final opened = <String?>[];
+  String? copied;
   setUp(() {
     launched.clear();
     packages.clear();
+    opened.clear();
+    copied = null;
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     m.setMockMethodCallHandler(
       const MethodChannel('upi_spend_tracker/sms'),
@@ -45,6 +76,10 @@ void main() {
           {'package': 'in.org.npci.upiapp', 'name': 'BHIM'},
         ];
       }
+      if (c.method == 'open') {
+        opened.add((c.arguments as Map)['package'] as String?);
+        return true;
+      }
       launched.add((c.arguments as Map)['uri'] as String);
       packages.add((c.arguments as Map)['package'] as String?);
       return {
@@ -56,6 +91,13 @@ void main() {
   });
 
   testWidgets('Pay UPI ID to two lent people in a row', (t) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (c) async {
+          if (c.method == 'Clipboard.setData') {
+            copied = (c.arguments as Map)['text'] as String?;
+          }
+          return null;
+        });
     await t.binding.setSurfaceSize(const Size(400, 900));
     final s = (await t.runAsync(() async {
       sqfliteFfiInit();
@@ -125,17 +167,27 @@ void main() {
         );
         await t.pump(const Duration(milliseconds: 300));
       }
+      // A person: the UPI ID is copied and the UPI app opened; the user pays
+      // there and comes back.
+      expect(copied, vpa);
+      for (final st in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        t.binding.handleAppLifecycleStateChanged(st);
+      }
       await settle(t);
+      expect(find.text('Did the payment go through?'), findsOneWidget);
+      await t.tap(find.text('Yes'));
+      await waitUntil(t, () => s.pending == null);
     }
-    expect(launched.length, 2);
+    expect(launched, isEmpty);
+    expect(opened, ['in.org.npci.upiapp', 'in.org.npci.upiapp']); // BHIM
     expect(s.people.length, 2);
-    // Amount is typed in the UPI app, not sent in the link.
-    expect(
-      launched.every((u) => !u.contains('am=')),
-      isTrue,
-      reason: '$launched',
-    );
-    expect(packages, everyElement('in.org.npci.upiapp')); // BHIM by default
     expect(s.txns.where((x) => x.amountPaise == 10000).length, 2);
 
     // Profile: choose PhonePe; the next payment opens it.
@@ -145,5 +197,41 @@ void main() {
     await t.tap(find.byKey(const ValueKey('upi-com.phonepe.app')));
     await settle(t);
     expect(s.upiApp, 'com.phonepe.app');
+  });
+
+  testWidgets('a merchant QR still goes to the UPI app as scanned', (t) async {
+    await t.binding.setSurfaceSize(const Size(400, 900));
+    final s = (await t.runAsync(() async {
+      final s = await blankState();
+      await s.completeSetup(
+        name: 'A',
+        balancePaise: 100000,
+        budgetPaise: null,
+        sms: false,
+        fixedItems: [],
+      );
+      return s;
+    }))!;
+    const code = 'upi://pay?pa=shop.1@kotak&pn=Some+Shop&mc=5411&tr=R1&am=50';
+    await t.pumpWidget(PauseApp(state: s));
+    await settle(t);
+    final nav = find.byType(Navigator).evaluate().first;
+    unawaited(
+      Navigator.of(nav).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PayScreen(
+            args: PayArgs(
+              source: PaySource.scan,
+              request: UpiPayRequest.parse(code),
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    await t.tap(find.text('Pay '));
+    await waitUntil(t, () => launched.isNotEmpty);
+    expect(launched.single, code);
+    expect(opened, isEmpty);
   });
 }
