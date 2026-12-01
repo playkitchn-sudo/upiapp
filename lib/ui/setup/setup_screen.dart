@@ -180,8 +180,9 @@ class _SetupScreenState extends State<SetupScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               child: Text(
-                'Pause finishes payments in your own UPI app, so your '
-                'expenses stay up to date. Choose the one you use daily.',
+                'You pay securely in your own UPI app. Pause never sees '
+                'your PIN, it only keeps your spending up to date. '
+                'Choose the UPI app you use every day.',
                 style: inter(13, c: pz.muted, h: 18),
               ),
             ),
