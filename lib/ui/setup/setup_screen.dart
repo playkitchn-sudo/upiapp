@@ -175,7 +175,15 @@ class _SetupScreenState extends State<SetupScreen> {
           children: [
             const PzLabel(
               'Pay with',
-              padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Text(
+                'Pause finishes payments in your own UPI app, so your '
+                'expenses stay up to date. Choose the one you use daily.',
+                style: inter(13, c: pz.muted, h: 18),
+              ),
             ),
             UpiAppList(
               apps: _apps,
