@@ -500,4 +500,15 @@ void main() {
     expect(s.budgetLeft, 1000000); // repaying isn't spending
     expect(s.person(p.id)!.vpa, 'uncle@okaxis');
   });
+
+  test(
+    'Correct: cash withdrawn lowers the balance but is not spending',
+    () async {
+      final s = await fresh();
+      await s.correctBalance(1845000 - 200000, CorrectMode.cash);
+      expect(s.balance, 1845000 - 200000);
+      expect(s.txns.first.kind, TxKind.withdrawn);
+      expect(s.budgetLeft, 1000000);
+    },
+  );
 }

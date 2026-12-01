@@ -8,7 +8,8 @@ import '../widgets/tiles.dart';
 
 /// Correct: type an amount the bank balance moved outside Pause. Spent
 /// (an expense, an investment, money lent or repaid, with the categories
-/// always shown) and Just fix take it off; Received adds it. The balance
+/// always shown), Cash (withdrawn, not spending) and Just fix take it off;
+/// Received adds it. The balance
 /// itself is never typed (Afsal, Dec 1).
 class CorrectScreen extends StatefulWidget {
   const CorrectScreen({super.key, this.initialPaise});
@@ -23,7 +24,7 @@ class CorrectScreen extends StatefulWidget {
 
 class _CorrectScreenState extends State<CorrectScreen> {
   final _amount = TextEditingController();
-  int _mode = 0; // 0 = Spent, 1 = Received, 2 = Just fix
+  int _mode = 0; // 0 = Spent, 1 = Received, 2 = Cash, 3 = Just fix
   Choice _choice = const Choice(categoryId: 'misc');
   bool _done = false;
 
@@ -50,6 +51,7 @@ class _CorrectScreenState extends State<CorrectScreen> {
     final mode = switch (_mode) {
       0 => CorrectMode.spent,
       1 => CorrectMode.received,
+      2 => CorrectMode.cash,
       _ => CorrectMode.justFix,
     };
     await AppScope.read(context).correctBalance(
@@ -92,7 +94,7 @@ class _CorrectScreenState extends State<CorrectScreen> {
                   ),
                   const SizedBox(height: 12),
                   SlideSegment(
-                    labels: const ['Spent', 'Received', 'Just fix'],
+                    labels: const ['Spent', 'Received', 'Cash', 'Just fix'],
                     index: _mode,
                     onChanged: (i) => setState(() => _mode = i),
                   ),

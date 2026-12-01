@@ -14,13 +14,18 @@ enum TxKind {
 
   /// Money borrowed from a person (in) and paid back to them (out).
   borrowed,
-  repaid;
+  repaid,
+
+  /// Cash taken out of the bank (ATM, counter): money moves to the wallet,
+  /// so it isn't spending.
+  withdrawn;
 
   bool get isOut =>
       this == expense ||
       this == investment ||
       this == lent ||
       this == repaid ||
+      this == withdrawn ||
       this == adjustOut;
 
   /// Kinds tied to a person.

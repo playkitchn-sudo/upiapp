@@ -72,7 +72,7 @@ class PayDraft {
 }
 
 /// How Correct records a gap between the app's balance and the bank's.
-enum CorrectMode { spent, received, justFix }
+enum CorrectMode { spent, received, cash, justFix }
 
 /// All app data in memory, written through to the encrypted database.
 class AppState extends ChangeNotifier {
@@ -507,6 +507,7 @@ class AppState extends ChangeNotifier {
     final kind = switch (mode) {
       CorrectMode.spent => spentAs,
       CorrectMode.received => TxKind.moneyIn,
+      CorrectMode.cash => TxKind.withdrawn,
       CorrectMode.justFix => gap < 0 ? TxKind.adjustOut : TxKind.adjustIn,
     };
     final t = Txn(
