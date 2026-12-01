@@ -118,10 +118,14 @@ class HomeScreen extends StatelessWidget {
           child: Row(
             children: [
               _Action(
-                icon: PzIcons.scan,
-                label: 'Scan & pay',
+                icon: PzIcons.bank,
+                label: 'My accounts',
                 solid: true,
-                onTap: () => shell.setScanning(true),
+                onTap: () => ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    const SnackBar(content: Text('My accounts: coming soon')),
+                  ),
               ),
               _Action(
                 icon: PzIcons.at,
