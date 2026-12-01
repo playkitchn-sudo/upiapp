@@ -6,13 +6,15 @@ import '../widgets/common.dart';
 import '../pay/categorize.dart';
 import '../widgets/tiles.dart';
 
-/// Correct: type what the bank shows. A gap becomes Spent (an expense, an
-/// investment, or money lent to someone, for payments made outside the
-/// app), Received, or Just fix (not counted in Insights).
+/// Correct: type an amount the bank balance moved outside Pause. Spent
+/// (an expense, an investment, money lent or repaid, with the categories
+/// always shown) and Just fix take it off; Received adds it. The balance
+/// itself is never typed (Afsal, Dec 1).
 class CorrectScreen extends StatefulWidget {
   const CorrectScreen({super.key, this.initialPaise});
 
-  /// Starts the field at this figure (a bank SMS balance to check).
+  /// A bank balance to check (from an SMS): a higher one opens as Received
+  /// with the difference filled in.
   final int? initialPaise;
 
   @override
@@ -20,8 +22,8 @@ class CorrectScreen extends StatefulWidget {
 }
 
 class _CorrectScreenState extends State<CorrectScreen> {
-  late final TextEditingController _bank;
-  int _mode = 0; // 0 = Spent/Received, 1 = Just fix
+  final _amount = TextEditingController();
+  int _mode = 0; // 0 = Spent, 1 = Received, 2 = Just fix
   Choice _choice = const Choice(categoryId: 'misc');
   bool _done = false;
 
@@ -29,23 +31,27 @@ class _CorrectScreenState extends State<CorrectScreen> {
   void initState() {
     super.initState();
     final b = AppScope.read(context).balance;
-    _bank = TextEditingController(
-      text: fieldFromPaise(widget.initialPaise ?? b),
-    );
+    final i = widget.initialPaise;
+    if (i != null && i != b) {
+      _mode = i > b ? 1 : 0;
+      _amount.text = fieldFromPaise((i - b).abs());
+    }
   }
 
   @override
   void dispose() {
-    _bank.dispose();
+    _amount.dispose();
     super.dispose();
   }
 
-  Future<void> _apply(int target, int gap) async {
-    if (gap == 0 || _done) return;
+  Future<void> _apply(int target) async {
+    if (_done) return;
     setState(() => _done = true);
-    final mode = _mode == 1
-        ? CorrectMode.justFix
-        : (gap < 0 ? CorrectMode.spent : CorrectMode.received);
+    final mode = switch (_mode) {
+      0 => CorrectMode.spent,
+      1 => CorrectMode.received,
+      _ => CorrectMode.justFix,
+    };
     await AppScope.read(context).correctBalance(
       target,
       mode,
@@ -62,14 +68,11 @@ class _CorrectScreenState extends State<CorrectScreen> {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final pz = Pz.of(context);
-    final typed = paiseFromField(_bank.text);
-    // An empty field means no change. Keep paise the app already tracks.
-    // Typing the same whole rupees as now is no change, even if the app's
-    // figure has paise.
-    final target = typed == null || typed == s.balance - s.balance % 100
-        ? s.balance
-        : typed;
-    final gap = _done ? 0 : target - s.balance;
+    final amt = paiseFromField(_amount.text);
+    final target = amt == null || amt <= 0
+        ? null
+        : (_mode == 1 ? s.balance + amt : s.balance - amt);
+    final ready = !_done && target != null && (_mode != 0 || _choice.complete);
 
     return Scaffold(
       backgroundColor: pz.ground,
@@ -82,44 +85,22 @@ class _CorrectScreenState extends State<CorrectScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
                 children: [
                   AmountCard(
-                    label: 'Bank balance',
-                    controller: _bank,
-                    placeholder: groupIndian(s.balance ~/ 100),
+                    label: 'Amount',
+                    controller: _amount,
+                    autofocus: widget.initialPaise == null,
                     onChanged: (_) => setState(() {}),
-                    trailing: gap == 0
-                        ? null
-                        : Text(
-                            '${gap < 0 ? '−' : '+'}${inr(gap)}',
-                            style: inter(
-                              15,
-                              w: FontWeight.w600,
-                              c: gap < 0 ? pz.accentInk : pz.text,
-                            ),
-                          ),
+                  ),
+                  const SizedBox(height: 12),
+                  SlideSegment(
+                    labels: const ['Spent', 'Received', 'Just fix'],
+                    index: _mode,
+                    onChanged: (i) => setState(() => _mode = i),
                   ),
                   AnimatedSize(
                     duration: const Duration(milliseconds: 550),
                     curve: pzEase,
                     alignment: Alignment.topCenter,
-                    child: gap == 0
-                        ? const SizedBox(width: double.infinity)
-                        : Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: SlideSegment(
-                              labels: [
-                                gap < 0 ? 'Spent' : 'Received',
-                                'Just fix',
-                              ],
-                              index: _mode,
-                              onChanged: (i) => setState(() => _mode = i),
-                            ),
-                          ),
-                  ),
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 550),
-                    curve: pzEase,
-                    alignment: Alignment.topCenter,
-                    child: gap < 0 && _mode == 0
+                    child: _mode == 0
                         ? Padding(
                             padding: const EdgeInsets.only(top: 12),
                             child: CategorizeSection(
@@ -131,12 +112,9 @@ class _CorrectScreenState extends State<CorrectScreen> {
                   ),
                   const SizedBox(height: 20),
                   PzPrimaryButton(
-                    onPressed:
-                        gap == 0 || (gap < 0 && _mode == 0 && !_choice.complete)
-                        ? null
-                        : () => _apply(target, gap),
+                    onPressed: ready ? () => _apply(target) : null,
                     child: Text(
-                      gap == 0 ? 'Update' : 'Update to ${inr(target)}',
+                      target == null ? 'Update' : 'Update to ${inr(target)}',
                     ),
                   ),
                 ],

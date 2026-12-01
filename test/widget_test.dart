@@ -421,4 +421,26 @@ void main() {
     expect(s.people.firstWhere((p) => p.name == 'Vahid').vpa, 'vahid@okaxis');
     expect(s.people.firstWhere((p) => p.name == 'Faraz').vpa, 'faraz@ybl');
   });
+
+  testWidgets('Correct: type the amount spent; categories show at once', (
+    t,
+  ) async {
+    final s = await ready(t);
+    await t.pumpWidget(PauseApp(state: s));
+    await settle(t);
+    await t.tap(find.text('Correct').first);
+    await settle(t);
+    expect(find.text('Category'), findsOneWidget);
+    await t.enterText(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == '0',
+      ),
+      '450',
+    );
+    await settle(t);
+    await t.tap(find.text('Update to ₹18,000'));
+    await waitFor(t, () => s.balance == 1800000);
+    expect(s.balance, 1800000);
+    expect(s.txns.first.amountPaise, 45000);
+  });
 }
