@@ -167,7 +167,7 @@ class PzHeader extends StatelessWidget {
                                         vertical: 6,
                                       ),
                                       child: hidden
-                                          ? Text('₹ ••••', style: style)
+                                          ? Text('₹ ******', style: style)
                                           : RollingAmount(
                                               balance,
                                               style: style,
