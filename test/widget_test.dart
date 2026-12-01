@@ -265,7 +265,8 @@ void main() {
     // wait for the screen itself (slow CI machines).
     await waitFor(t, () => find.text('₹ ******').evaluate().isNotEmpty);
     expect(find.text('₹18,450'), findsNothing);
-    expect(find.text('₹ ******'), findsOneWidget);
+    // Balance, month spending, Invested, Owes me and I owe all hide.
+    expect(find.text('₹ ******'), findsNWidgets(5));
     await t.tap(find.byKey(const ValueKey('hide-balance')));
     await waitFor(t, () => find.text('₹18,450').evaluate().isNotEmpty);
     expect(s.hideBalance, isFalse);

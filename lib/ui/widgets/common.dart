@@ -167,7 +167,14 @@ class PzHeader extends StatelessWidget {
                                         vertical: 6,
                                       ),
                                       child: hidden
-                                          ? Text('₹ ******', style: style)
+                                          ? FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                '₹ ******',
+                                                maxLines: 1,
+                                                style: style,
+                                              ),
+                                            )
                                           : RollingAmount(
                                               balance,
                                               style: style,

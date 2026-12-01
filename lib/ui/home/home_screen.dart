@@ -37,6 +37,8 @@ class HomeScreen extends StatelessWidget {
     final budget = s.budget;
     final left = s.budgetLeft;
     final spent = s.spentThisMonth;
+    // The eye button hides every money figure on Home, not just the balance.
+    String money(int paise) => s.hideBalance ? '₹ ******' : inr(paise);
 
     final body = ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
@@ -61,8 +63,10 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 budget == null
-                    ? inr(spent)
-                    : (left! < 0 ? '−${inr(left)}' : inr(left)),
+                    ? money(spent)
+                    : (left! < 0 && !s.hideBalance
+                          ? '−${inr(left)}'
+                          : money(left)),
                 style: inter(
                   32,
                   w: FontWeight.w600,
@@ -148,21 +152,21 @@ class HomeScreen extends StatelessWidget {
             children: [
               _MoneyRow(
                 label: 'Invested',
-                value: inr(s.investedTotal),
+                value: money(s.investedTotal),
                 onTap: () =>
                     Navigator.push(context, pzRoute(const InvestedScreen())),
               ),
               Divider(height: 1, thickness: 1, color: pz.line),
               _MoneyRow(
                 label: 'Owes me',
-                value: inr(s.owedTotal),
+                value: money(s.owedTotal),
                 onTap: () =>
                     Navigator.push(context, pzRoute(const OwesMeScreen())),
               ),
               Divider(height: 1, thickness: 1, color: pz.line),
               _MoneyRow(
                 label: 'I owe',
-                value: inr(s.owingTotal),
+                value: money(s.owingTotal),
                 onTap: () => Navigator.push(
                   context,
                   pzRoute(const OwesMeScreen(iOwe: true)),
