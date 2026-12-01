@@ -47,6 +47,19 @@ void main() {
     'first-time setup leads to Home, then History and Insights open',
     (t) async {
       await t.binding.setSurfaceSize(const Size(400, 860));
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('upi_spend_tracker/upi'),
+            (c) async {
+              if (c.method == 'installedUpiApps') {
+                return [
+                  {'package': 'com.phonepe.app', 'name': 'PhonePe'},
+                  {'package': 'in.org.npci.upiapp', 'name': 'BHIM'},
+                ];
+              }
+              return null;
+            },
+          );
       final s = (await t.runAsync(blank))!;
       await t.pumpWidget(PauseApp(state: s));
       await settle(t);
@@ -65,6 +78,11 @@ void main() {
       await t.pump();
       await t.tap(find.text('Next'));
       await settle(t);
+      // Choose the UPI app payments open in.
+      await t.tap(find.byKey(const ValueKey('upi-in.org.npci.upiapp')));
+      await t.pump();
+      await t.tap(find.text('Next'));
+      await settle(t);
       await t.tap(find.text('Start'));
       // Database writes are real I/O; give slow CI machines time.
       for (var i = 0; i < 100 && !s.setupDone; i++) {
@@ -76,6 +94,7 @@ void main() {
       await settle(t);
 
       expect(s.setupDone, isTrue);
+      expect(s.upiApp, 'in.org.npci.upiapp');
       expect(s.balance, 1845000);
       expect(s.budget, 1000000);
       expect(find.byKey(const ValueKey('centre')), findsOneWidget);

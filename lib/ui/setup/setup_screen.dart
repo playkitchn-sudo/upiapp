@@ -5,6 +5,8 @@ import '../../sms/sms_channel.dart';
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../money/fixed_screen.dart';
+import '../../upi/upi_channel.dart';
+import '../profile/profile_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/icons.dart';
 
@@ -28,12 +30,19 @@ class _SetupScreenState extends State<SetupScreen> {
   final List<FixedItem> _fixed = [];
   final _draft = FixedDraft();
   bool _adding = false;
+  List<UpiApp>? _apps;
+  String? _upiApp;
 
   @override
   void initState() {
     super.initState();
     SmsChannel.available().then((v) {
       if (mounted) setState(() => _smsAvailable = v);
+    });
+    UpiChannel.installedApps().catchError((Object _) => const <UpiApp>[]).then((
+      v,
+    ) {
+      if (mounted) setState(() => _apps = v);
     });
   }
 
@@ -66,6 +75,7 @@ class _SetupScreenState extends State<SetupScreen> {
 
   Future<void> _start() async {
     final s = AppScope.read(context);
+    if (_upiApp != null) await s.setUpiApp(_upiApp);
     await s.completeSetup(
       name: _name.text,
       balancePaise: paiseFromField(_balance.text) ?? 0,
@@ -87,7 +97,7 @@ class _SetupScreenState extends State<SetupScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          for (var i = 0; i < 4; i++)
+          for (var i = 0; i < 5; i++)
             AnimatedContainer(
               duration: const Duration(milliseconds: 300),
               width: i == _step ? 18 : 6,
@@ -158,6 +168,22 @@ class _SetupScreenState extends State<SetupScreen> {
         controller: _budget,
         autofocus: true,
         onChanged: (_) => setState(() {}),
+      ),
+      3 => PzCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const PzLabel(
+              'Pay with',
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+            ),
+            UpiAppList(
+              apps: _apps,
+              selected: _upiApp,
+              onPick: (p) => setState(() => _upiApp = p),
+            ),
+          ],
+        ),
       ),
       _ => PzCard(
         child: Column(
@@ -260,6 +286,12 @@ class _SetupScreenState extends State<SetupScreen> {
       0 => ('Continue', name.isEmpty ? null : () => setState(() => _step = 1)),
       1 => ('Next', bal == null ? null : () => setState(() => _step = 2)),
       2 => ('Next', () => setState(() => _step = 3)),
+      3 => (
+        'Next',
+        _upiApp == null && (_apps?.isNotEmpty ?? true)
+            ? null
+            : () => setState(() => _step = 4),
+      ),
       _ => ('Start', _start),
     };
 

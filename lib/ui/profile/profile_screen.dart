@@ -76,63 +76,75 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   padding: EdgeInsets.only(left: 4, bottom: 8),
                 ),
                 PzCard(
-                  child: apps == null
-                      ? const SizedBox(height: 56)
-                      : Column(
-                          children: [
-                            for (var i = 0; i < apps.length; i++)
-                              InkWell(
-                                key: ValueKey('upi-${apps[i].package}'),
-                                onTap: () async {
-                                  await s.setUpiApp(apps[i].package);
-                                  setState(() => _current = apps[i].package);
-                                },
-                                child: Container(
-                                  height: 56,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _current == apps[i].package
-                                        ? pz.selFill
-                                        : null,
-                                    border: i == 0
-                                        ? null
-                                        : Border(
-                                            top: BorderSide(color: pz.line),
-                                          ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          apps[i].name,
-                                          style: inter(
-                                            15,
-                                            w: FontWeight.w600,
-                                            c: pz.text,
-                                          ),
-                                        ),
-                                      ),
-                                      if (_current == apps[i].package)
-                                        PzIcon(
-                                          PzIcons.check,
-                                          size: 18,
-                                          color: pz.accentInk,
-                                          stroke: 2.2,
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+                  child: UpiAppList(
+                    apps: apps,
+                    selected: _current,
+                    onPick: (pkg) async {
+                      await s.setUpiApp(pkg);
+                      setState(() => _current = pkg);
+                    },
+                  ),
                 ),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The phone's UPI apps as tappable rows; the chosen one is ticked. Used in
+/// Profile and in setup.
+class UpiAppList extends StatelessWidget {
+  const UpiAppList({
+    super.key,
+    required this.apps,
+    required this.selected,
+    required this.onPick,
+  });
+  final List<UpiApp>? apps;
+  final String? selected;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final pz = Pz.of(context);
+    final list = apps;
+    if (list == null) return const SizedBox(height: 56);
+    return Column(
+      children: [
+        for (var i = 0; i < list.length; i++)
+          InkWell(
+            key: ValueKey('upi-${list[i].package}'),
+            onTap: () => onPick(list[i].package),
+            child: Container(
+              height: 56,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: selected == list[i].package ? pz.selFill : null,
+                border: i == 0 ? null : Border(top: BorderSide(color: pz.line)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      list[i].name,
+                      style: inter(15, w: FontWeight.w600, c: pz.text),
+                    ),
+                  ),
+                  if (selected == list[i].package)
+                    PzIcon(
+                      PzIcons.check,
+                      size: 18,
+                      color: pz.accentInk,
+                      stroke: 2.2,
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
