@@ -144,7 +144,7 @@ void main() {
       'Fixed this month',
       'Add money',
       'Correct',
-      'Pay UPI ID',
+      'To people',
     ]) {
       await t.tap(find.text(label).first);
       await settle(t);
@@ -182,7 +182,7 @@ void main() {
       }))!;
       await t.pumpWidget(PauseApp(state: s));
       await settle(t);
-      await t.tap(find.text('Pay UPI ID').first);
+      await t.tap(find.text('To people').first);
       await settle(t);
       await t.tap(find.text('Lent'));
       await settle(t);
@@ -288,7 +288,7 @@ void main() {
     });
     await t.pumpWidget(PauseApp(state: s));
     await settle(t);
-    await t.tap(find.text('Pay UPI ID').first);
+    await t.tap(find.text('To people').first);
     await settle(t);
     await t.tap(find.text('Lent'));
     await settle(t);
@@ -310,7 +310,7 @@ void main() {
     });
     await t.pumpWidget(PauseApp(state: s));
     await settle(t);
-    await t.tap(find.text('Pay UPI ID').first);
+    await t.tap(find.text('To people').first);
     await settle(t);
     await t.enterText(
       find.byWidgetPredicate(
@@ -363,11 +363,43 @@ void main() {
     expect(find.text('Uncle'), findsOneWidget);
     await t.pageBack();
     await settle(t);
-    await t.tap(find.text('Pay UPI ID').first);
+    await t.tap(find.text('To people').first);
     await settle(t);
     await t.tap(find.text('Repay'));
     await settle(t);
     expect(find.text('Uncle'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Pay: a UPI ID typed for a chosen person is saved to them', (
+    t,
+  ) async {
+    final s = await ready(t);
+    await t.runAsync(() async {
+      final a = await s.addPerson('Faraz');
+      await s.linkVpa(a.id, 'faraz@ybl');
+      await s.addPerson('Vahid');
+    });
+    await t.pumpWidget(PauseApp(state: s));
+    await settle(t);
+    await t.tap(find.text('To people').first);
+    await settle(t);
+    await t.tap(find.text('Lent'));
+    await settle(t);
+    await t.tap(find.text('Faraz').first);
+    await settle(t);
+    final vpaField = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == 'UPI ID',
+    );
+    expect(t.widget<TextField>(vpaField).controller!.text, 'faraz@ybl');
+    // Vahid has none: the field empties and waits for it.
+    await t.tap(find.text('Vahid').first);
+    await settle(t);
+    expect(t.widget<TextField>(vpaField).controller!.text, '');
+    expect(t.widget<TextField>(vpaField).focusNode!.hasFocus, isTrue);
+    await t.enterText(vpaField, 'vahid@okaxis');
+    await waitFor(t, () => s.people.any((p) => p.vpa == 'vahid@okaxis'));
+    expect(s.people.firstWhere((p) => p.name == 'Vahid').vpa, 'vahid@okaxis');
+    expect(s.people.firstWhere((p) => p.name == 'Faraz').vpa, 'faraz@ybl');
   });
 }

@@ -121,7 +121,7 @@ class HomeScreen extends StatelessWidget {
               ),
               _Action(
                 icon: PzIcons.at,
-                label: 'Pay UPI ID',
+                label: 'To people',
                 onTap: () => openPay(const PayArgs(source: PaySource.upiId)),
               ),
               _Action(

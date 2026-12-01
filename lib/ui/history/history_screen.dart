@@ -204,20 +204,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
             ),
           ),
+          // Each name stays inside its own column, with a gap to the next;
+          // a single long word ends in "…" instead of breaking mid-word.
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
             child: Column(
               children: [
                 PzAvatar(name, size: 46, ring: true),
                 const SizedBox(height: 6),
                 Text(
                   name,
-                  maxLines: 2,
+                  maxLines: name.trim().contains(' ') ? 2 : 1,
+                  softWrap: name.trim().contains(' '),
                   textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: inter(12, w: FontWeight.w500, c: pz.text, h: 14),
                 ),
-                Text('${f.value}×', style: inter(11, c: pz.muted)),
               ],
             ),
           ),

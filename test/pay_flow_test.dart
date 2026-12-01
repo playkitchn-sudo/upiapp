@@ -123,7 +123,7 @@ void main() {
     await settle(t);
 
     for (final (vpa, who) in [('ravi@ybl', 'Ravi'), ('sita@okaxis', 'Sita')]) {
-      await t.tap(find.text('Pay UPI ID').first);
+      await t.tap(find.text('To people').first);
       await settle(t);
       final fields = find.byType(TextField);
       await t.enterText(fields.first, vpa);

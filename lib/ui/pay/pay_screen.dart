@@ -60,6 +60,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
   );
   final _note = TextEditingController();
   final _amountFocus = FocusNode();
+  final _vpaFocus = FocusNode();
   late Choice _choice;
   int? _preview; // balance shown while paying
   bool _busy = false;
@@ -89,6 +90,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     _amount.dispose();
     _note.dispose();
     _amountFocus.dispose();
+    _vpaFocus.dispose();
     super.dispose();
   }
 
@@ -96,7 +98,28 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
   void _applyMemory(String vpa) {
     final s = AppScope.read(context);
     final p = s.payees[vpa.trim()];
-    if (p != null) {
+    final known = s.personByVpa(vpa);
+    // Typing a new UPI ID while a person is chosen: it's theirs, saved now.
+    if (known == null &&
+        _choice.kind.withPerson &&
+        _choice.personId != null &&
+        _canEditVpa) {
+      s.linkVpa(_choice.personId, vpa.trim());
+      return;
+    }
+    if (known != null) {
+      // A UPI ID already saved for someone picks that person.
+      final kind = _choice.kind.withPerson
+          ? _choice.kind
+          : (p != null && p.kind.withPerson ? p.kind : TxKind.lent);
+      setState(
+        () => _choice = Choice(
+          kind: kind,
+          categoryId: _choice.categoryId,
+          personId: known.id,
+        ),
+      );
+    } else if (p != null) {
       setState(
         () => _choice = Choice(
           kind: p.kind,
@@ -105,36 +128,39 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
           personId: p.personId,
         ),
       );
-    } else if (s.personByVpa(vpa) case final who?) {
-      setState(
-        () => _choice = Choice(
-          kind: TxKind.lent,
-          categoryId: _choice.categoryId,
-          personId: who.id,
-        ),
-      );
     } else {
       final first = s.tiles(CatGroup.expense).firstOrNull;
       setState(() => _choice = Choice(categoryId: first?.id ?? 'misc'));
     }
   }
 
-  /// Choosing a person fills in their UPI ID when none is typed yet.
+  bool get _canEditVpa =>
+      widget.args.request == null && widget.args.source == PaySource.upiId;
+
+  /// Choosing a person shows their UPI ID and moves to the amount; with no
+  /// UPI ID saved the field is cleared and the caret waits there.
   void _onChoice(AppState s, Choice c, bool canEditVpa) {
-    final fill =
+    final picked =
         canEditVpa &&
-        (c.kind == TxKind.lent || c.kind == TxKind.repaid) &&
+        c.kind.withPerson &&
         c.personId != null &&
-        c.personId != _choice.personId &&
-        !isValidVpa(_vpa.text);
-    setState(() {
-      _choice = c;
-      final v = fill ? s.person(c.personId)?.vpa : null;
-      if (v != null) {
-        _vpa.text = v;
-        if (_paise == null) _amountFocus.requestFocus();
-      }
-    });
+        c.personId != _choice.personId;
+    setState(() => _choice = c);
+    if (!picked) return;
+    final v = s.person(c.personId)?.vpa;
+    final typed = _vpa.text.trim();
+    if (v == null && isValidVpa(typed) && s.personByVpa(typed) == null) {
+      // A UPI ID typed for someone new: it becomes theirs.
+      s.linkVpa(c.personId, typed);
+      _amountFocus.requestFocus();
+      return;
+    }
+    _vpa.text = v ?? '';
+    if (v == null) {
+      _vpaFocus.requestFocus();
+    } else {
+      _amountFocus.requestFocus();
+    }
   }
 
   String get _name {
@@ -410,6 +436,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
                           enableSuggestions: false,
                           autocorrect: false,
                           controller: _vpa,
+                          focusNode: _vpaFocus,
                           autofocus: _vpa.text.isEmpty,
                           keyboardType: TextInputType.emailAddress,
                           style: inter(13, c: pz.muted),

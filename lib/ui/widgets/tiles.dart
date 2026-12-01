@@ -132,23 +132,31 @@ class _PzTileState extends State<PzTile> with SingleTickerProviderStateMixin {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Center(
+                  // Top-aligned with a fixed-size glyph box, so every circle
+                  // sits on one line whatever the name or amount below it.
+                  Align(
+                    alignment: Alignment.topCenter,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        const SizedBox(height: 8),
                         Transform.rotate(
                           angle: sel ? r * math.pi / 180 : 0,
                           child: Transform.scale(
                             scale: sel ? s : 1,
-                            child: glyph,
+                            child: SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: Center(child: glyph),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 5),
+                        const SizedBox(height: 4),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 2),
                           child: Text(
                             it.label,
-                            maxLines: 2,
+                            maxLines: it.sub == null ? 2 : 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                             style: inter(
@@ -160,7 +168,11 @@ class _PzTileState extends State<PzTile> with SingleTickerProviderStateMixin {
                           ),
                         ),
                         if (it.sub != null)
-                          Text(it.sub!, style: inter(11, c: pz.muted)),
+                          Text(
+                            it.sub!,
+                            maxLines: 1,
+                            style: inter(11, c: pz.muted),
+                          ),
                       ],
                     ),
                   ),
@@ -294,8 +306,8 @@ class AddTile extends StatelessWidget {
       child: SizedBox(
         height: 80,
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            const SizedBox(height: 10),
             Container(
               width: 32,
               height: 32,
