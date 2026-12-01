@@ -102,7 +102,18 @@ class UpiPayRequest {
 
   bool get amountLocked => amountPaise != null;
   bool get isSigned => extra.containsKey('sign');
-  bool get isMerchant => extra.containsKey('mc') && extra['mc'] != '0000';
+
+  /// A merchant code goes straight to the UPI app with its details; a person
+  /// can't (UPI apps block those intents). Small-shop QRs from PhonePe,
+  /// Paytm, Google Pay and BharatPe carry mc=0000 like a person's, so their
+  /// merchant UPI IDs are recognised by shape too.
+  bool get isMerchant =>
+      (extra.containsKey('mc') && extra['mc'] != '0000') ||
+      _merchantVpa.hasMatch(payeeVpa.toLowerCase());
+
+  static final _merchantVpa = RegExp(
+    r'^(q\d{6,}@ybl|paytmqr[\w.-]*@paytm|bharatpe[\w.-]*@\w+|[\w.-]+@okbiz\w+|[\w.-]+@fbpe)$',
+  );
 
   /// Parses a scanned QR string. Throws [UpiParseException] with a short,
   /// user-facing reason when the code is not a usable UPI payment code.

@@ -46,6 +46,27 @@ void main() {
       expect(r.amountLocked, isFalse);
       expect(r.isMerchant, isFalse);
     });
+    test('small-shop QRs with mc=0000 still count as merchants', () {
+      for (final vpa in [
+        'Q274465752@ybl',
+        'paytmqr2810050501011abcd@paytm',
+        'bharatpe.9876543210@fbpe',
+        'shopname@okbizaxis',
+      ]) {
+        final r = UpiPayRequest.parse(
+          'upi://pay?pa=$vpa&pn=PhonePeMerchant&mc=0000&mode=02&purpose=00',
+        );
+        expect(r.isMerchant, isTrue, reason: vpa);
+        expect(r.scanned, contains('mode=02'), reason: vpa);
+      }
+      // A person's PhonePe QR has the same shape but a personal UPI ID.
+      expect(
+        UpiPayRequest.parse(
+          'upi://pay?pa=9876543210@ybl&pn=Asha&mc=0000&mode=02&purpose=00',
+        ).isMerchant,
+        isFalse,
+      );
+    });
     test('rejects non-UPI codes', () {
       expect(
         () => UpiPayRequest.parse('https://example.com'),
