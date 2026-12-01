@@ -107,6 +107,21 @@ class AppState extends ChangeNotifier {
       accountId = _s['account_id'] ?? snap.accounts.first['id'] as String;
     }
     await _backfillVpas();
+    // Categories added in an update (e.g. Cash) for existing users.
+    for (final c in kDefaultCategories) {
+      if (categories.every((x) => x.id != c.id)) {
+        final n = Category(
+          id: c.id,
+          group: c.group,
+          name: c.name,
+          short: c.short,
+          icon: c.icon,
+          ord: c.ord,
+        );
+        categories.add(n);
+        await repo.putCategory(n);
+      }
+    }
     notifyListeners();
   }
 
@@ -507,7 +522,7 @@ class AppState extends ChangeNotifier {
     final kind = switch (mode) {
       CorrectMode.spent => spentAs,
       CorrectMode.received => TxKind.moneyIn,
-      CorrectMode.cash => TxKind.withdrawn,
+      CorrectMode.cash => TxKind.expense,
       CorrectMode.justFix => gap < 0 ? TxKind.adjustOut : TxKind.adjustIn,
     };
     final t = Txn(
@@ -517,7 +532,12 @@ class AppState extends ChangeNotifier {
       amountPaise: gap.abs(),
       kind: kind,
       source: TxSource.correction,
-      categoryId: kind == TxKind.expense ? (categoryId ?? 'misc') : null,
+      categoryId: mode == CorrectMode.cash
+          ? 'cash'
+          : kind == TxKind.expense
+          ? (categoryId ?? 'misc')
+          : null,
+      payeeName: mode == CorrectMode.cash ? 'Cash withdrawn' : null,
       sub: kind == TxKind.investment ? sub : null,
       personId: kind.withPerson ? personId : null,
       inSource: kind == TxKind.moneyIn ? InSource.received : null,

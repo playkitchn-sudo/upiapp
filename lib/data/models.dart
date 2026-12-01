@@ -14,18 +14,13 @@ enum TxKind {
 
   /// Money borrowed from a person (in) and paid back to them (out).
   borrowed,
-  repaid,
-
-  /// Cash taken out of the bank (ATM, counter): money moves to the wallet,
-  /// so it isn't spending.
-  withdrawn;
+  repaid;
 
   bool get isOut =>
       this == expense ||
       this == investment ||
       this == lent ||
       this == repaid ||
-      this == withdrawn ||
       this == adjustOut;
 
   /// Kinds tied to a person.
@@ -382,6 +377,15 @@ final List<Category> kDefaultCategories = [
     short: 'Misc.',
     icon: 'misc',
     ord: 10,
+  ),
+  // Cash taken out (ATM, counter) counts as spent when withdrawn, since
+  // money in hand isn't tracked (Afsal, Dec 1).
+  Category(
+    id: 'cash',
+    group: CatGroup.expense,
+    name: 'Cash',
+    icon: 'cash',
+    ord: 11,
   ),
   Category(
     id: 'sip',

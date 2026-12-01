@@ -501,14 +501,13 @@ void main() {
     expect(s.person(p.id)!.vpa, 'uncle@okaxis');
   });
 
-  test(
-    'Correct: cash withdrawn lowers the balance but is not spending',
-    () async {
-      final s = await fresh();
-      await s.correctBalance(1845000 - 200000, CorrectMode.cash);
-      expect(s.balance, 1845000 - 200000);
-      expect(s.txns.first.kind, TxKind.withdrawn);
-      expect(s.budgetLeft, 1000000);
-    },
-  );
+  test('Correct: cash withdrawn counts as spent, category Cash', () async {
+    final s = await fresh();
+    await s.correctBalance(1845000 - 200000, CorrectMode.cash);
+    expect(s.balance, 1845000 - 200000);
+    expect(s.txns.first.kind, TxKind.expense);
+    expect(s.txns.first.categoryId, 'cash');
+    expect(s.category('cash')?.name, 'Cash');
+    expect(s.budgetLeft, 1000000 - 200000);
+  });
 }

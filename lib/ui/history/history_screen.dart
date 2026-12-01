@@ -20,14 +20,12 @@ String txnLabel(AppState s, Txn t) => switch (t.kind) {
   TxKind.borrowed => 'Borrowed · ${s.person(t.personId)?.name ?? ''}',
   TxKind.repaid => 'Repaid · ${s.person(t.personId)?.name ?? ''}',
   TxKind.adjustIn || TxKind.adjustOut => 'Balance corrected',
-  TxKind.withdrawn => 'Cash',
 };
 
 String txnTitle(AppState s, Txn t) {
   if (t.kind == TxKind.adjustIn || t.kind == TxKind.adjustOut) {
     return 'Balance corrected ${t.kind == TxKind.adjustIn ? '+' : '−'}${inr(t.amountPaise)}';
   }
-  if (t.kind == TxKind.withdrawn) return 'Cash withdrawn';
   if (t.kind == TxKind.repayment)
     return s.person(t.personId)?.name ?? 'Repayment';
   if (t.kind == TxKind.moneyIn && t.payeeName == null) {

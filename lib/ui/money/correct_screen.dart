@@ -8,7 +8,8 @@ import '../widgets/tiles.dart';
 
 /// Correct: type an amount the bank balance moved outside Pause. Spent
 /// (an expense, an investment, money lent or repaid, with the categories
-/// always shown), Cash (withdrawn, not spending) and Just fix take it off;
+/// always shown), Cash (withdrawn; counted as spent, category Cash) and
+/// Just fix take it off;
 /// Received adds it. The balance
 /// itself is never typed (Afsal, Dec 1).
 class CorrectScreen extends StatefulWidget {

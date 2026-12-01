@@ -70,6 +70,7 @@ class PzIcons {
     'gift': gift,
     'fees': fees,
     'misc': misc,
+    'cash': cash,
     'sip': sip,
     'stocks': stocks,
     'crypto': crypto,
