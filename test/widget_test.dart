@@ -7,7 +7,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:upispendtracker/data/db.dart';
 import 'package:upispendtracker/data/models.dart';
 import 'package:upispendtracker/main.dart';
+import 'package:upispendtracker/sms/bank_sms_parser.dart';
 import 'package:upispendtracker/state/app_state.dart';
+import 'package:upispendtracker/ui/widgets/common.dart';
 
 Future<AppState> blank() async {
   sqfliteFfiInit();
@@ -165,6 +167,9 @@ void main() {
       'Correct',
       'To people',
     ]) {
+      // Home scrolls; bring the row clear of the bottom bar first.
+      await t.ensureVisible(find.text(label).first);
+      await settle(t);
       await t.tap(find.text(label).first);
       await settle(t);
       await t.pageBack();
@@ -271,6 +276,39 @@ void main() {
     await waitFor(t, () => find.text('₹18,450').evaluate().isNotEmpty);
     expect(s.hideBalance, isFalse);
     expect(find.text('₹18,450'), findsOneWidget);
+  });
+
+  testWidgets('a higher bank SMS balance shows a gold dot and a card', (
+    t,
+  ) async {
+    final s = await ready(t);
+    final higher = s.balance + 500000;
+    await t.runAsync(
+      () => s.applySms([
+        BankSms(
+          direction: SmsDirection.credit,
+          amountPaise: 500000,
+          at: s.now.add(const Duration(minutes: 1)),
+          sender: 'VM-HDFCBK',
+          accountTail: '1234',
+          balancePaise: higher,
+        ),
+      ]),
+    );
+    expect(s.smsCheck, higher);
+    await t.pumpWidget(PauseApp(state: s));
+    await settle(t);
+    expect(find.byKey(const ValueKey('sms-check')), findsOneWidget);
+    expect(find.byType(PzDot), findsNWidgets(2)); // header + card
+    await t.tap(find.byKey(const ValueKey('sms-check')));
+    await settle(t);
+    expect(find.text('Amount'), findsWidgets);
+    await t.pageBack();
+    await settle(t);
+    // Checked: the card and the dot are gone.
+    expect(s.smsCheck, isNull);
+    expect(find.byKey(const ValueKey('sms-check')), findsNothing);
+    expect(find.byType(PzDot), findsNothing);
   });
 
   testWidgets('Fixed: one tap on Add saves the new item', (t) async {

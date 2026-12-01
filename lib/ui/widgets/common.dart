@@ -32,6 +32,22 @@ class PzCard extends StatelessWidget {
   }
 }
 
+/// The small gold dot that marks something waiting to be checked.
+class PzDot extends StatelessWidget {
+  const PzDot({super.key, this.size = 8});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: Pz.of(context).gold,
+    ),
+  );
+}
+
 /// The balance, rolling smoothly (slow-fast-slow, ~0.9 s) whenever it changes.
 class RollingAmount extends StatefulWidget {
   const RollingAmount(
@@ -166,19 +182,30 @@ class PzHeader extends StatelessWidget {
                                         horizontal: 20,
                                         vertical: 6,
                                       ),
-                                      child: hidden
-                                          ? FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              child: Text(
-                                                '₹ ******',
-                                                maxLines: 1,
-                                                style: style,
-                                              ),
-                                            )
-                                          : RollingAmount(
-                                              balance,
-                                              style: style,
+                                      child: Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          hidden
+                                              ? FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  child: Text(
+                                                    '₹ ******',
+                                                    maxLines: 1,
+                                                    style: style,
+                                                  ),
+                                                )
+                                              : RollingAmount(
+                                                  balance,
+                                                  style: style,
+                                                ),
+                                          if (s?.smsCheck != null)
+                                            const Positioned(
+                                              right: -14,
+                                              top: 12,
+                                              child: PzDot(size: 9),
                                             ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),

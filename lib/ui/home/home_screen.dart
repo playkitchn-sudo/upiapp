@@ -20,8 +20,14 @@ class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.scanning});
   final bool scanning;
 
-  static Future<void> openCorrect(BuildContext context) =>
-      Navigator.push(context, pzRoute(const CorrectScreen()));
+  /// Opens Correct. A higher bank SMS balance waiting to be checked is
+  /// filled in, and its gold dot clears once he has looked at it.
+  static Future<void> openCorrect(BuildContext context) {
+    final s = AppScope.read(context);
+    final v = s.smsCheck;
+    if (v != null) s.clearSmsCheck();
+    return Navigator.push(context, pzRoute(CorrectScreen(initialPaise: v)));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +49,30 @@ class HomeScreen extends StatelessWidget {
     final body = ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       children: [
+        if (s.smsCheck case final v?) ...[
+          PzCard(
+            key: const ValueKey('sms-check'),
+            onTap: () => openCorrect(context),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            child: Row(
+              children: [
+                const PzDot(),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Bank SMS: ${money(v)}',
+                    style: inter(14, w: FontWeight.w500, c: pz.text),
+                  ),
+                ),
+                Text(
+                  'Check',
+                  style: inter(14, w: FontWeight.w600, c: pz.accentInk),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         PzCard(
           onTap: () => shell.go(PzTab.insights),
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
@@ -116,16 +146,14 @@ class HomeScreen extends StatelessWidget {
         PzCard(
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _Action(
                 icon: PzIcons.bank,
                 label: 'My accounts',
+                sub: 'Coming soon',
                 solid: true,
-                onTap: () => ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(
-                    const SnackBar(content: Text('My accounts: coming soon')),
-                  ),
+                onTap: () {},
               ),
               _Action(
                 icon: PzIcons.at,
@@ -237,9 +265,11 @@ class _Action extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.solid = false,
+    this.sub,
   });
   final String icon;
   final String label;
+  final String? sub;
   final VoidCallback onTap;
   final bool solid;
 
@@ -277,6 +307,7 @@ class _Action extends StatelessWidget {
               label,
               style: inter(12, w: FontWeight.w500, c: pz.text),
             ),
+            if (sub != null) Text(sub!, style: inter(10, c: pz.muted)),
           ],
         ),
       ),
