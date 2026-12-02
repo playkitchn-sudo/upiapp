@@ -190,7 +190,12 @@ void main() {
     expect(s.people.length, 2);
     expect(s.txns.where((x) => x.amountPaise == 10000).length, 2);
 
-    // Profile: choose PhonePe; the next payment opens it.
+    // Profile: choose PhonePe; the next payment opens it. Pay closes back
+    // to Home first, which is slow on CI machines.
+    await waitUntil(
+      t,
+      () => find.byKey(const ValueKey('profile')).evaluate().isNotEmpty,
+    );
     await t.tap(find.byKey(const ValueKey('profile')));
     await settle(t);
     expect(find.text('BHIM'), findsOneWidget);
