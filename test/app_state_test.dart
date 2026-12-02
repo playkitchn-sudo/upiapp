@@ -510,4 +510,19 @@ void main() {
     expect(s.category('cash')?.name, 'Cash');
     expect(s.budgetLeft, 1000000 - 200000);
   });
+
+  test('Edit payment: a new amount moves the balance and spending', () async {
+    final s = await fresh();
+    await s.recordPayment(draft(s, 65000), success: true);
+    final b = s.balance;
+    final spent = s.spentThisMonth;
+    final tx = s.txns.first;
+    await s.updatePayment(tx, amountPaise: 50000);
+    expect(tx.amountPaise, 50000);
+    expect(s.balance, b + 15000);
+    expect(s.spentThisMonth, spent - 15000);
+    await s.updatePayment(tx, amountPaise: 80000);
+    expect(s.balance, b - 15000);
+    expect(s.spentThisMonth, spent + 15000);
+  });
 }

@@ -452,7 +452,18 @@ class AppState extends ChangeNotifier {
     String? sub,
     String? personId,
     String? note,
+    int? amountPaise,
   }) async {
+    // A changed amount moves the balance by the difference; spending and
+    // the budget follow from the payment itself.
+    if (amountPaise != null &&
+        amountPaise > 0 &&
+        amountPaise != t.amountPaise) {
+      final was = t.amountPaise;
+      t.amountPaise = amountPaise;
+      if (t.ok)
+        await _setBalance(balance + t.kind.sign() * (amountPaise - was));
+    }
     if (kind != null) t.kind = kind;
     t.categoryId = t.kind == TxKind.expense
         ? (categoryId ?? t.categoryId ?? 'misc')
