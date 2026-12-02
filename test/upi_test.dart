@@ -67,6 +67,40 @@ void main() {
         isFalse,
       );
     });
+    // The real QRs Afsal scanned (Dec 1-2), and the route each takes.
+    test('real QRs: shops go as scanned, the rest by hand', () {
+      const signed =
+          'upi://pay?mode=02&pa=Q849654246@ybl&purpose=00&mc=0000&pn=PhonePeMerchant&orgid=180001&sign=MEQCIBElZICbE/SMwMYr6jZNQ8o1DGFYe+HpiIH+KvciQ+oRAiAqxWhNwFzxI7TEHJurUJFiImQ7EcccHBsjB+NeV243kw==';
+      const sticker =
+          'upi://pay?pa=Q274465752@ybl&pn=PhonePeMerchant&mc=0000&mode=02&purpose=00';
+      const kotak =
+          'upi://pay?pa=0798670A0245939.bqr@kotak&pn=ABI%20SCANS%20AND%20LABS%20VELL&mc=&tid=&tr=3115495A&tn=&am=&mam=&cu=INR';
+      const federal =
+          'upi://pay?pa=astercoe8@fbl&pn=Aster DM Healthcare Limited&cu=INR';
+      const bharat =
+          '000201010212021644038463998964070415522024063998964061661000306399896420825HDFC00000010520100010821926550010A0000005240137specialistshospital.63998964@hdfcbank27380010A0000005240120605892517960192205145204806253033565406590.005802IN5920SPECIALISTS HOSPITAL6009ERNAKULAM6106682018623605206058925179601922051407086399896463047edd';
+      for (final raw in [signed, sticker, kotak]) {
+        final r = UpiPayRequest.parse(raw);
+        expect(r.goesAsScanned, isTrue, reason: raw);
+        expect(r.scanned, raw, reason: raw); // passed on unchanged
+        expect(r.amountLocked, isFalse, reason: raw);
+      }
+      // No merchant sign at all: same as a person's QR, paid by hand.
+      expect(UpiPayRequest.parse(federal).goesAsScanned, isFalse);
+      expect(
+        UpiPayRequest.parse('upi://pay?pa=9876543210@ybl&pn=Asha')
+            .goesAsScanned,
+        isFalse,
+      );
+      // Bharat QR: a shop, but no link to pass on; paid by hand with the
+      // amount already filled in Pause.
+      final b = UpiPayRequest.parse(bharat);
+      expect(b.isMerchant, isTrue);
+      expect(b.goesAsScanned, isFalse);
+      expect(b.payeeVpa, 'specialistshospital.63998964@hdfcbank');
+      expect(b.amountPaise, 59000);
+      expect(b.amountLocked, isTrue);
+    });
     test('rejects non-UPI codes', () {
       expect(
         () => UpiPayRequest.parse('https://example.com'),
