@@ -107,17 +107,25 @@ class UpiPayRequest {
   /// can't (UPI apps block those intents). Small-shop QRs from PhonePe,
   /// Paytm, Google Pay and BharatPe carry mc=0000 like a person's, so their
   /// merchant UPI IDs are recognised by shape too.
+  ///
+  /// PhonePe's unsigned "All in One" stickers (Q…@ybl, mc=0000) reach the
+  /// PIN and are then declined by the bank when another app starts them, so
+  /// they are paid by hand like a person. A signed PhonePe QR still goes
+  /// straight through (confirmed working).
   bool get isMerchant =>
       (extra.containsKey('mc') && extra['mc'] != '0000') ||
-      _merchantVpa.hasMatch(payeeVpa.toLowerCase());
+      _merchantVpa.hasMatch(payeeVpa.toLowerCase()) ||
+      (isSigned && _phonePeShop.hasMatch(payeeVpa.toLowerCase()));
 
   /// Paid by hand in the UPI app (UPI ID copied, no link): a person, or a
   /// dynamic QR whose amount is fixed by the code.
   bool get goesByHand => !isMerchant || amountLocked;
 
   static final _merchantVpa = RegExp(
-    r'^(q\d{6,}@ybl|paytmqr[\w.-]*@paytm|bharatpe[\w.-]*@\w+|[\w.-]+@okbiz\w+|[\w.-]+@fbpe)$',
+    r'^(paytmqr[\w.-]*@paytm|bharatpe[\w.-]*@\w+|[\w.-]+@okbiz\w+|[\w.-]+@fbpe)$',
   );
+
+  static final _phonePeShop = RegExp(r'^q\d{6,}@ybl$');
 
   /// Parses a scanned QR string. Throws [UpiParseException] with a short,
   /// user-facing reason when the code is not a usable UPI payment code.
