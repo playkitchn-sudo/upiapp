@@ -43,6 +43,16 @@ class UpiChannel {
     }
   }
 
+  /// Dials a *99# code (asks for the call permission the first time).
+  /// False when it couldn't start: no permission, no SIM, or no dialler.
+  static Future<bool> ussd(String code) async {
+    try {
+      return await _ch.invokeMethod<bool>('ussd', {'code': code}) ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Opens [uri] in [package] (PhonePe or BHIM only) and waits for
   /// the UPI app to return.
   static Future<UpiResponse> pay(String uri, {String? package}) async {

@@ -10,6 +10,7 @@ import '../../theme/tokens.dart';
 import '../../upi/upi_channel.dart';
 import '../../upi/upi_response.dart';
 import '../../upi/upi_uri.dart';
+import '../../upi/ussd.dart';
 import '../widgets/common.dart';
 import 'categorize.dart';
 
@@ -293,6 +294,13 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     PayDraft draft,
     int amount,
   ) async {
+    // A person, up to ₹5,000: *99# on the SIM, with the UPI ID and amount
+    // filled in. The phone's USSD window asks for the PIN directly.
+    final code = req.isMerchant ? null : ussdSendCode(req.payeeVpa, amount);
+    if (code != null && await _payByUssd(code)) {
+      if (!mounted) return;
+      return _confirm(s, draft, amount);
+    }
     await Clipboard.setData(ClipboardData(text: req.payeeVpa));
     final back = _back = Completer<void>();
     try {
@@ -305,6 +313,27 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     }
     await back.future;
     if (!mounted) return;
+    return _confirm(s, draft, amount);
+  }
+
+  /// Dials [code] and waits until the user is back in Pause. Returns false
+  /// when *99# couldn't start (call permission refused, no SIM).
+  Future<bool> _payByUssd(String code) async {
+    final started = DateTime.now();
+    if (!await UpiChannel.ussd(code)) return false;
+    // The permission prompt and the dialler flash past first; only a return
+    // after the USSD window has had time to show counts as "back".
+    while (mounted) {
+      final back = _back = Completer<void>();
+      await back.future;
+      if (DateTime.now().difference(started) > const Duration(seconds: 6)) {
+        return true;
+      }
+    }
+    return true;
+  }
+
+  Future<void> _confirm(AppState s, PayDraft draft, int amount) async {
     final yes = await askDidItGoThrough(context, amount, _name);
     if (yes) {
       await s.recordPayment(draft, success: true);
