@@ -223,6 +223,27 @@ class _ScannerWindowState extends State<ScannerWindow>
                               ),
                             ),
                           ),
+                        // Says what this camera is for (Afsal, Dec 2).
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 26,
+                          child: AnimatedOpacity(
+                            opacity: _found ? 0 : 1,
+                            duration: const Duration(milliseconds: 200),
+                            child: Center(
+                              child: Text(
+                                'UPI scan',
+                                style: inter(
+                                  13,
+                                  w: FontWeight.w600,
+                                  c: pz.goldText,
+                                  ls: 1.2,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                         Positioned(
                           left: 14,
                           bottom: 14,
