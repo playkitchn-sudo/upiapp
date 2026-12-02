@@ -12,6 +12,7 @@ import '../../upi/upi_response.dart';
 import '../../upi/upi_uri.dart';
 import '../widgets/common.dart';
 import 'categorize.dart';
+import 'pay_log_screen.dart';
 
 enum PaySource { scan, upiId, payAgain, fixed }
 
@@ -186,7 +187,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     PaySource.fixed => TxSource.fixed,
   };
 
-  Future<void> _pay() async {
+  Future<void> _pay([PayMode mode = PayMode.auto]) async {
     if (!_ready) return;
     final s = AppScope.read(context);
     FocusScope.of(context).unfocus();
@@ -196,18 +197,77 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
       _preview = s.balance - amount;
     });
     // Let the balance finish rolling, then open the UPI app.
-    _launch = Timer(const Duration(milliseconds: 950), () => _handOff(amount));
+    _launch = Timer(
+      const Duration(milliseconds: 950),
+      () => _handOff(amount, mode),
+    );
   }
 
-  Future<void> _handOff(int amount) async {
+  /// Long-press on Pay: try one handoff mode for this payment only.
+  Future<void> _pickMode() async {
+    if (!_ready) return;
+    final pz = Pz.of(context);
+    Widget row(BuildContext c, PayMode? m, String label) => ListTile(
+      dense: true,
+      title: Text(label, style: inter(16, c: pz.text)),
+      onTap: () => Navigator.pop(c, m ?? PayMode.auto),
+    );
+    final mode = await showModalBottomSheet<PayMode>(
+      context: context,
+      backgroundColor: pz.card,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final m in PayMode.values.skip(1)) row(c, m, m.label),
+              Divider(color: pz.line, height: 1),
+              ListTile(
+                dense: true,
+                title: Text('Payment log', style: inter(16, c: pz.muted)),
+                onTap: () {
+                  Navigator.pop(c);
+                  Navigator.push(context, pzRoute(const PayLogScreen()));
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mode != null && mode != PayMode.auto && mounted) _pay(mode);
+  }
+
+  Future<void> _handOff(int amount, PayMode mode) async {
     final s = AppScope.read(context);
     final req =
         widget.args.request ?? UpiPayRequest.manual(_vpa.text, name: _name);
-    final uri = req.buildUri(
-      amountPaise: amount,
-      note: _note.text,
-      withAmount: false,
-    );
+    final note = _note.text;
+    final uri = switch (mode) {
+      PayMode.auto => req.buildUri(
+        amountPaise: amount,
+        note: note,
+        withAmount: false,
+      ),
+      PayMode.asScanned =>
+        req.scanned ??
+            req.buildUri(amountPaise: amount, note: note, withAmount: false),
+      PayMode.withPrice => req.testUri(amount, withPrice: true),
+      PayMode.withoutPrice => req.testUri(amount, withPrice: false),
+      PayMode.rebuiltWithPrice => req.buildUri(
+        amountPaise: amount,
+        note: note,
+        rebuild: true,
+      ),
+      PayMode.rebuiltWithoutPrice => req.buildUri(
+        note: note,
+        withAmount: false,
+        rebuild: true,
+        keepFixed: false,
+      ),
+      PayMode.openApp => null,
+    };
     final draft = PayDraft(
       id: newId(),
       vpa: req.payeeVpa,
@@ -233,16 +293,34 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     // A dynamic QR (amount fixed by the shop's machine, like a Bharat QR on
     // a POS) always fails when passed on, so it is paid by hand too: Pause
     // has the amount, and he scans the machine again in the UPI app.
-    if (req.goesByHand) return _payInUpiApp(s, req, draft, amount);
+    final byHand =
+        mode == PayMode.openApp || (mode == PayMode.auto && req.goesByHand);
+    final app = await preferredUpiApp(s);
+    await s.logPayment(
+      PayLogEntry(
+        at: DateTime.now(),
+        mode: mode == PayMode.auto
+            ? (byHand ? 'Normal: open UPI app' : 'Normal: link')
+            : mode.label,
+        app: app,
+        payee: req.payeeVpa,
+        kind: _kindOf(req),
+        amountPaise: amount,
+        link: byHand ? null : uri,
+      ),
+    );
+    if (byHand) return _payInUpiApp(s, req, draft, amount);
     final opened = DateTime.now();
     UpiResponse res;
     try {
-      res = await UpiChannel.pay(uri, package: await preferredUpiApp(s));
-    } on UpiLaunchException {
+      res = await UpiChannel.pay(uri!, package: app);
+    } on UpiLaunchException catch (e) {
+      await s.updateLastLog(outcome: 'could not open: ${e.message}');
       await s.setPending(null);
       _rollBack();
       return;
     }
+    await s.logResult(res);
     if (!mounted) return;
     var outcome = res.outcome;
     // Some UPI apps return "cancelled" with no data even after a payment.
@@ -253,6 +331,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
         outcome == UpiOutcome.pending ||
         (outcome == UpiOutcome.cancelled && longVisit)) {
       final yes = await askDidItGoThrough(context, amount, _name);
+      await s.updateLastLog(answer: yes ? 'Yes' : 'No');
       outcome = yes ? UpiOutcome.success : UpiOutcome.cancelled;
     }
     switch (outcome) {
@@ -279,6 +358,25 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// What Pause saw in the code, for the payment log.
+  String _kindOf(UpiPayRequest req) {
+    final scan = widget.args.source == PaySource.scan;
+    final parts = <String>[
+      if (!scan)
+        widget.args.source.name
+      else if (req.scanned == null)
+        'Bharat QR'
+      else if (req.isMerchant)
+        'shop QR'
+      else
+        'person QR',
+      if (req.isSigned) 'signed',
+      if (req.amountLocked) 'fixed amount',
+      if (req.extra['mc'] != null) 'mc=${req.extra['mc']}',
+    ];
+    return parts.join(' · ');
+  }
+
   Completer<void>? _back;
 
   @override
@@ -297,7 +395,8 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     final back = _back = Completer<void>();
     try {
       await UpiChannel.open(await preferredUpiApp(s));
-    } on UpiLaunchException {
+    } on UpiLaunchException catch (e) {
+      await s.updateLastLog(outcome: 'could not open: ${e.message}');
       _back = null;
       await s.setPending(null);
       _rollBack();
@@ -306,6 +405,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     await back.future;
     if (!mounted) return;
     final yes = await askDidItGoThrough(context, amount, _name);
+    await s.updateLastLog(outcome: 'opened only', answer: yes ? 'Yes' : 'No');
     if (yes) {
       await s.recordPayment(draft, success: true);
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
@@ -369,6 +469,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
                     const SizedBox(height: 20),
                     PzPrimaryButton(
                       onPressed: _ready ? _pay : null,
+                      onLongPress: _pickMode,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -523,6 +624,22 @@ Future<String> preferredUpiApp(AppState s) async {
 
 /// "Did the payment go through?" when the UPI app gives no clear answer, or
 /// the app was closed during the handoff.
+/// How Pay hands the payment over. [auto] is the normal rule; the others
+/// are every way tried so far, picked by long-pressing Pay to test QRs in
+/// the field (Afsal, Dec 2).
+enum PayMode {
+  auto('Normal'),
+  asScanned('Link as scanned'),
+  withPrice('Link with price'),
+  withoutPrice('Link without price'),
+  rebuiltWithPrice('Pause link with price'),
+  rebuiltWithoutPrice('Pause link without price'),
+  openApp('Open UPI app');
+
+  const PayMode(this.label);
+  final String label;
+}
+
 Future<bool> askDidItGoThrough(
   BuildContext context,
   int paise,

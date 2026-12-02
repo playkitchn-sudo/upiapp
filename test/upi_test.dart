@@ -78,8 +78,8 @@ void main() {
         ).goesByHand,
         isTrue,
       );
-      // PhonePe's unsigned sticker (mc=0000) is declined after PIN when
-      // passed on, so it is paid by hand; a signed one still goes as scanned.
+      // PhonePe's All in One QRs (mc=0000), signed or not, are declined
+      // after PIN when passed on, so they are paid by hand.
       expect(
         UpiPayRequest.parse(
           'upi://pay?pa=Q274465752@ybl&pn=PhonePeMerchant&mc=0000&mode=02&purpose=00',
@@ -90,7 +90,7 @@ void main() {
         UpiPayRequest.parse(
           'upi://pay?pa=Q111222333@ybl&pn=Shop&mc=0000&mode=02&purpose=00&sign=AbC123',
         ).goesByHand,
-        isFalse,
+        isTrue,
       );
       expect(
         UpiPayRequest.parse(
