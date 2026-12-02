@@ -103,23 +103,13 @@ class UpiPayRequest {
   bool get amountLocked => amountPaise != null;
   bool get isSigned => extra.containsKey('sign');
 
-  /// A shop, not a person. Any one sign is enough: a real merchant code
-  /// (not empty or 0000), a signature or org id, a shop's transaction
-  /// reference, or a shop-shaped UPI ID (PhonePe, Paytm, Google Pay and
-  /// BharatPe sticker QRs carry mc=0000 like a person's).
-  bool get isMerchant {
-    final mc = extra['mc'] ?? '';
-    return (mc.isNotEmpty && mc != '0000') ||
-        isSigned ||
-        (extra['orgid'] ?? '').isNotEmpty ||
-        (extra['tr'] ?? '').isNotEmpty ||
-        _merchantVpa.hasMatch(payeeVpa.toLowerCase());
-  }
-
-  /// Handed to the UPI app exactly as scanned: a shop's own upi:// link.
-  /// Everything else (people, and Bharat QR, which has no link to pass on)
-  /// is paid by hand in the UPI app: Pause copies the UPI ID and opens it.
-  bool get goesAsScanned => scanned != null && isMerchant;
+  /// A merchant code goes straight to the UPI app with its details; a person
+  /// can't (UPI apps block those intents). Small-shop QRs from PhonePe,
+  /// Paytm, Google Pay and BharatPe carry mc=0000 like a person's, so their
+  /// merchant UPI IDs are recognised by shape too.
+  bool get isMerchant =>
+      (extra.containsKey('mc') && extra['mc'] != '0000') ||
+      _merchantVpa.hasMatch(payeeVpa.toLowerCase());
 
   static final _merchantVpa = RegExp(
     r'^(q\d{6,}@ybl|paytmqr[\w.-]*@paytm|bharatpe[\w.-]*@\w+|[\w.-]+@okbiz\w+|[\w.-]+@fbpe)$',
