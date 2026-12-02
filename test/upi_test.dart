@@ -67,6 +67,30 @@ void main() {
         isFalse,
       );
     });
+    test('dynamic QRs (amount fixed) are paid by hand', () {
+      const bharat =
+          '000201010212021644038463998964070415522024063998964061661000306399896420825HDFC00000010520100010821926550010A0000005240137specialistshospital.63998964@hdfcbank27380010A0000005240120605892517960192205145204806253033565406590.005802IN5920SPECIALISTS HOSPITAL6009ERNAKULAM6106682018623605206058925179601922051407086399896463047edd';
+      final b = UpiPayRequest.parse(bharat);
+      expect(b.amountPaise, 59000);
+      expect(b.goesByHand, isTrue);
+      expect(
+        UpiPayRequest.parse(
+          'upi://pay?pa=shop.123@okaxis&pn=Ravi&mc=5411&tr=A1&am=49.50',
+        ).goesByHand,
+        isTrue,
+      );
+      // Static shop QRs still go as scanned; a person's goes by hand.
+      expect(
+        UpiPayRequest.parse(
+          'upi://pay?pa=Q274465752@ybl&pn=PhonePeMerchant&mc=0000&mode=02&purpose=00',
+        ).goesByHand,
+        isFalse,
+      );
+      expect(
+        UpiPayRequest.parse('upi://pay?pa=9876543210@ybl&pn=Asha').goesByHand,
+        isTrue,
+      );
+    });
     test('rejects non-UPI codes', () {
       expect(
         () => UpiPayRequest.parse('https://example.com'),

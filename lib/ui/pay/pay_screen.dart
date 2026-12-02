@@ -230,7 +230,10 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     // For a person, Pause copies the UPI ID and opens the UPI app; the user
     // pays there, and Pause asks if it went through when they come back
     // (the bank SMS then confirms it).
-    if (!req.isMerchant) return _payInUpiApp(s, req, draft, amount);
+    // A dynamic QR (amount fixed by the shop's machine, like a Bharat QR on
+    // a POS) always fails when passed on, so it is paid by hand too: Pause
+    // has the amount, and he scans the machine again in the UPI app.
+    if (req.goesByHand) return _payInUpiApp(s, req, draft, amount);
     final opened = DateTime.now();
     UpiResponse res;
     try {

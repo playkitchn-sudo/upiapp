@@ -212,7 +212,8 @@ void main() {
       );
       return s;
     }))!;
-    const code = 'upi://pay?pa=shop.1@kotak&pn=Some+Shop&mc=5411&tr=R1&am=50';
+    // A static shop QR (no fixed amount); he types the amount in Pause.
+    const code = 'upi://pay?pa=shop.1@kotak&pn=Some+Shop&mc=5411&tr=R1';
     await t.pumpWidget(PauseApp(state: s));
     await settle(t);
     final nav = find.byType(Navigator).evaluate().first;
@@ -227,6 +228,13 @@ void main() {
           ),
         ),
       ),
+    );
+    await settle(t);
+    await t.enterText(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.textAlign == TextAlign.right,
+      ),
+      '50',
     );
     await settle(t);
     await t.tap(find.text('Pay '));

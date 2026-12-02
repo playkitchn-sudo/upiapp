@@ -111,6 +111,10 @@ class UpiPayRequest {
       (extra.containsKey('mc') && extra['mc'] != '0000') ||
       _merchantVpa.hasMatch(payeeVpa.toLowerCase());
 
+  /// Paid by hand in the UPI app (UPI ID copied, no link): a person, or a
+  /// dynamic QR whose amount is fixed by the code.
+  bool get goesByHand => !isMerchant || amountLocked;
+
   static final _merchantVpa = RegExp(
     r'^(q\d{6,}@ybl|paytmqr[\w.-]*@paytm|bharatpe[\w.-]*@\w+|[\w.-]+@okbiz\w+|[\w.-]+@fbpe)$',
   );
