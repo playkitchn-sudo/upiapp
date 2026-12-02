@@ -60,6 +60,7 @@ class PzIcons {
   static const borrow = 'M12 3v10 M8 9l4 4 4-4 M4 15v5h16v-5';
   static const bank =
       'M3 10 12 4l9 6 M5 10v8 M9.7 10v8 M14.3 10v8 M19 10v8 M3 20h18';
+  static const gallery = 'M4 5h16v14H4z M4 16l5-5 4 4 2-2 5 5 M15 9h.01';
   static const byKey = {
     'food': food,
     'transport': transport,

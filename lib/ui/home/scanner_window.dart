@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -66,29 +67,57 @@ class _ScannerWindowState extends State<ScannerWindow>
     if (_found) return;
     for (final b in cap.barcodes) {
       final raw = b.rawValue;
-      if (raw == null) continue;
-      try {
-        final req = UpiPayRequest.parse(raw);
-        setState(() {
-          _found = true;
-          _error = null;
-        });
-        _ring.forward();
-        _go = Timer(
-          const Duration(milliseconds: 750),
-          () => widget.onFound(req),
-        );
-        return;
-      } on UpiParseException catch (e) {
-        if (raw == _lastBad) continue;
-        _lastBad = raw;
-        setState(() => _error = e.message);
-        _errTimer?.cancel();
-        _errTimer = Timer(const Duration(seconds: 2), () {
-          if (mounted) setState(() => _error = null);
-        });
-      }
+      if (raw != null && _try(raw)) return;
     }
+  }
+
+  /// True when [raw] is a UPI code and Pay is on its way.
+  bool _try(String raw, {bool fromPhoto = false}) {
+    try {
+      final req = UpiPayRequest.parse(raw);
+      setState(() {
+        _found = true;
+        _error = null;
+      });
+      _ring.forward();
+      _go = Timer(const Duration(milliseconds: 750), () => widget.onFound(req));
+      return true;
+    } on UpiParseException catch (e) {
+      if (raw == _lastBad && !fromPhoto) return false;
+      _lastBad = raw;
+      _showError(e.message);
+      return false;
+    }
+  }
+
+  void _showError(String message) {
+    setState(() => _error = message);
+    _errTimer?.cancel();
+    _errTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _error = null);
+    });
+  }
+
+  /// A QR saved on the phone (screenshot, shared image): read the same way
+  /// as the camera.
+  Future<void> _fromGallery() async {
+    final cam = _cam;
+    if (cam == null || _found) return;
+    final f = await FilePicker.pickFile(type: FileType.image);
+    final path = f?.path;
+    if (path == null || !mounted) return;
+    BarcodeCapture? cap;
+    try {
+      cap = await cam.analyzeImage(path, formats: const [BarcodeFormat.qrCode]);
+    } on Object {
+      cap = null;
+    }
+    if (!mounted || _found) return;
+    for (final b in cap?.barcodes ?? const <Barcode>[]) {
+      final raw = b.rawValue;
+      if (raw != null && _try(raw, fromPhoto: true)) return;
+    }
+    if (_error == null) _showError('No QR code in that photo');
   }
 
   @override
@@ -182,6 +211,42 @@ class _ScannerWindowState extends State<ScannerWindow>
                               ),
                             ),
                           ),
+                        Positioned(
+                          left: 14,
+                          bottom: 14,
+                          child: AnimatedOpacity(
+                            opacity: _found ? 0 : 1,
+                            duration: const Duration(milliseconds: 200),
+                            child: Semantics(
+                              button: true,
+                              label: 'Photos',
+                              child: GestureDetector(
+                                key: const ValueKey('scan-gallery'),
+                                onTap: _fromGallery,
+                                child: Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.8,
+                                      ),
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const PzIcon(
+                                    PzIcons.gallery,
+                                    size: 20,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                         Positioned(
                           top: 12,
                           left: 0,
