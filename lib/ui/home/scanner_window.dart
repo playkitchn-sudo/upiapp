@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../theme/tokens.dart';
 import '../../upi/upi_uri.dart';
 import '../widgets/icons.dart';
+import 'photo_channel.dart';
 
 /// The 300 px camera window that grows in the middle of Home. Gold corners,
 /// a sweeping line and a small torch. On a UPI code the corners merge into
@@ -43,12 +45,14 @@ class _ScannerWindowState extends State<ScannerWindow>
   String? _lastBad;
   Timer? _go;
   Timer? _errTimer;
+  Uint8List? _thumb;
 
   @override
   void initState() {
     super.initState();
     if (widget.camera) {
       _cam = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+      _loadThumb();
     }
   }
 
@@ -98,11 +102,19 @@ class _ScannerWindowState extends State<ScannerWindow>
     });
   }
 
+  Future<void> _loadThumb() async {
+    final b = await PhotoChannel.latest();
+    if (mounted && b != null) setState(() => _thumb = b);
+  }
+
   /// A QR saved on the phone (screenshot, shared image): read the same way
   /// as the camera.
   Future<void> _fromGallery() async {
     final cam = _cam;
     if (cam == null || _found) return;
+    // First tap only: ask for photo access so the sticker can show the
+    // newest photo next time. The picker opens either way.
+    if (_thumb == null && await PhotoChannel.request()) await _loadThumb();
     final f = await FilePicker.pickFile(type: FileType.image);
     final path = f?.path;
     if (path == null || !mounted) return;
@@ -237,11 +249,20 @@ class _ScannerWindowState extends State<ScannerWindow>
                                     ),
                                   ),
                                   alignment: Alignment.center,
-                                  child: const PzIcon(
-                                    PzIcons.gallery,
-                                    size: 20,
-                                    color: Colors.white,
-                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: _thumb == null
+                                      ? const PzIcon(
+                                          PzIcons.gallery,
+                                          size: 20,
+                                          color: Colors.white,
+                                        )
+                                      : Image.memory(
+                                          _thumb!,
+                                          width: 44,
+                                          height: 44,
+                                          fit: BoxFit.cover,
+                                          gaplessPlayback: true,
+                                        ),
                                 ),
                               ),
                             ),

@@ -7,7 +7,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.content.ContentUris
+import android.graphics.Bitmap
 import android.provider.ContactsContract
+import android.provider.MediaStore
+import android.util.Size
+import java.io.ByteArrayOutputStream
 import android.provider.Telephony
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -29,6 +34,8 @@ class MainActivity : FlutterActivity() {
     private var contactResult: MethodChannel.Result? = null
     private var pending: MethodChannel.Result? = null
     private var smsPermissionResult: MethodChannel.Result? = null
+    private val photoPermissionCode = 4245
+    private var photoPermissionResult: MethodChannel.Result? = null
 
     /** Only registered business senders (e.g. JD-CANBNK-S) reach Dart: never texts or OTPs from phone numbers. */
     private val dlt = Regex("^[A-Z0-9]{2}-[A-Z0-9]*[A-Z][A-Z0-9]*(-[A-Z0-9]{1,2})?$")
@@ -90,6 +97,14 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "upi_spend_tracker/photos")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "latest" -> latestPhoto(result)
+                    "request" -> requestPhotoPermission(result)
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, smsChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -122,8 +137,77 @@ class MainActivity : FlutterActivity() {
         requestPermissions(arrayOf(Manifest.permission.READ_SMS), smsPermissionCode)
     }
 
+    private fun photoPermissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        )
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    /** Full or "selected photos" access both count. */
+    private fun hasPhotoPermission(): Boolean = photoPermissions().any {
+        checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /** Asked once only (first tap on the gallery sticker); never nags. */
+    private fun requestPhotoPermission(result: MethodChannel.Result) {
+        if (hasPhotoPermission()) {
+            result.success(true)
+            return
+        }
+        val prefs = getSharedPreferences("pause_device", MODE_PRIVATE)
+        if (prefs.getBoolean("photos_asked", false) || photoPermissionResult != null) {
+            result.success(false)
+            return
+        }
+        prefs.edit().putBoolean("photos_asked", true).apply()
+        photoPermissionResult = result
+        requestPermissions(photoPermissions(), photoPermissionCode)
+    }
+
+    /** A small JPEG of the newest photo on the phone, or null. Stays on the phone. */
+    private fun latestPhoto(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 29 || !hasPhotoPermission()) {
+            result.success(null)
+            return
+        }
+        Thread {
+            val bytes: ByteArray? = try {
+                newestThumbnail()
+            } catch (e: Exception) {
+                null
+            }
+            runOnUiThread { result.success(bytes) }
+        }.start()
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private fun newestThumbnail(): ByteArray? {
+        val cursor = contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Images.Media._ID),
+            null,
+            null,
+            "${MediaStore.Images.Media.DATE_ADDED} DESC",
+        ) ?: return null
+        val id = cursor.use { c -> if (c.moveToFirst()) c.getLong(0) else null } ?: return null
+        val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+        val bmp = contentResolver.loadThumbnail(uri, Size(160, 160), null)
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        return out.toByteArray()
+    }
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, permissions, grants)
+        if (code == photoPermissionCode) {
+            val res = photoPermissionResult ?: return
+            photoPermissionResult = null
+            res.success(hasPhotoPermission())
+            return
+        }
         if (code != smsPermissionCode) return
         val res = smsPermissionResult ?: return
         smsPermissionResult = null
