@@ -36,9 +36,6 @@ class MainActivity : FlutterActivity() {
     private var smsPermissionResult: MethodChannel.Result? = null
     private val photoPermissionCode = 4245
     private var photoPermissionResult: MethodChannel.Result? = null
-    private val callPermissionCode = 4246
-    private var ussdCode: String? = null
-    private var ussdResult: MethodChannel.Result? = null
 
     /** Only registered business senders (e.g. JD-CANBNK-S) reach Dart: never texts or OTPs from phone numbers. */
     private val dlt = Regex("^[A-Z0-9]{2}-[A-Z0-9]*[A-Z][A-Z0-9]*(-[A-Z0-9]{1,2})?$")
@@ -82,22 +79,6 @@ class MainActivity : FlutterActivity() {
                                     result.error("not_installed", "That UPI app can't be opened.", null)
                                 }
                             }
-                        }
-                    }
-                    // Person payments over *99#: dials the shortcut; the phone's
-                    // USSD window asks for the UPI PIN, which Pause never sees.
-                    "ussd" -> {
-                        val code = call.argument<String>("code")
-                        if (code.isNullOrEmpty() || !code.startsWith("*99*") || !code.endsWith("#")) {
-                            result.error("bad_code", "Not a *99# code.", null)
-                        } else if (ussdResult != null) {
-                            result.error("busy", "Already dialling.", null)
-                        } else if (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-                            result.success(dialUssd(code))
-                        } else {
-                            ussdCode = code
-                            ussdResult = result
-                            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), callPermissionCode)
                         }
                     }
                     else -> result.notImplemented()
@@ -219,25 +200,8 @@ class MainActivity : FlutterActivity() {
         return out.toByteArray()
     }
 
-    /** True when the *99# call started. */
-    private fun dialUssd(code: String): Boolean = try {
-        startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(code))))
-        true
-    } catch (e: Exception) {
-        false
-    }
-
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, permissions, grants)
-        if (code == callPermissionCode) {
-            val res = ussdResult ?: return
-            val dial = ussdCode
-            ussdResult = null
-            ussdCode = null
-            val granted = grants.isNotEmpty() && grants[0] == PackageManager.PERMISSION_GRANTED
-            res.success(granted && dial != null && dialUssd(dial))
-            return
-        }
         if (code == photoPermissionCode) {
             val res = photoPermissionResult ?: return
             photoPermissionResult = null
