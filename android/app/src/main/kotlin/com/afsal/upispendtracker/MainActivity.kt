@@ -7,6 +7,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
 import android.content.ContentUris
 import android.content.ContentValues
 import android.os.Environment
@@ -38,6 +42,7 @@ class MainActivity : FlutterActivity() {
     private var smsPermissionResult: MethodChannel.Result? = null
     private val photoPermissionCode = 4245
     private var photoPermissionResult: MethodChannel.Result? = null
+    private var lockResult: MethodChannel.Result? = null
 
     /** Only registered business senders (e.g. JD-CANBNK-S) reach Dart: never texts or OTPs from phone numbers. */
     private val dlt = Regex("^[A-Z0-9]{2}-[A-Z0-9]*[A-Z][A-Z0-9]*(-[A-Z0-9]{1,2})?$")
@@ -119,6 +124,14 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "upi_spend_tracker/lock")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "available" -> result.success(lockAvailable())
+                    "unlock" -> unlock(result)
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, smsChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -137,6 +150,45 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /** App lock needs a phone screen lock (PIN, pattern or password). */
+    private fun lockAvailable(): Boolean =
+        Build.VERSION.SDK_INT >= 29 &&
+            getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+
+    /** Fingerprint or face, with the phone's own PIN as the fallback. */
+    private fun unlock(result: MethodChannel.Result) {
+        if (!lockAvailable()) return result.success(false)
+        if (lockResult != null) return result.error("busy", "Already asking.", null)
+        lockResult = result
+        val done = { ok: Boolean ->
+            val r = lockResult
+            lockResult = null
+            r?.success(ok)
+        }
+        try {
+            val b = BiometricPrompt.Builder(this).setTitle("Pause")
+            if (Build.VERSION.SDK_INT >= 30) {
+                b.setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                b.setDeviceCredentialAllowed(true)
+            }
+            b.build().authenticate(
+                CancellationSignal(),
+                mainExecutor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult?) = done(true)
+                    override fun onAuthenticationError(code: Int, msg: CharSequence?) = done(false)
+                },
+            )
+        } catch (e: Exception) {
+            done(false)
+        }
     }
 
     private fun hasSmsPermission(): Boolean =

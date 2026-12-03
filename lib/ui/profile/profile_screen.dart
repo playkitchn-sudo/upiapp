@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../security/app_lock.dart';
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../upi/upi_channel.dart';
@@ -18,6 +19,7 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   List<UpiApp>? _apps;
   String? _current;
+  bool _lockOk = false;
 
   @override
   void initState() {
@@ -34,10 +36,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       apps = const [];
     }
     final current = await preferredUpiApp(s);
+    final lockOk = await AppLock.available();
     if (!mounted) return;
     setState(() {
       _apps = apps;
       _current = current;
+      _lockOk = lockOk;
     });
   }
 
@@ -85,6 +89,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     },
                   ),
                 ),
+                if (_lockOk) ...[
+                  const SizedBox(height: 14),
+                  PzCard(
+                    child: SizedBox(
+                      height: 56,
+                      child: Row(
+                        children: [
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Text(
+                              'Fingerprint lock',
+                              style: inter(15, w: FontWeight.w600, c: pz.text),
+                            ),
+                          ),
+                          Switch(
+                            key: const ValueKey('app-lock'),
+                            value: s.appLock,
+                            activeThumbColor: Colors.white,
+                            activeTrackColor: pz.accent,
+                            onChanged: (on) async {
+                              // The phone's unlock confirms both ways.
+                              if (await AppLock.unlock()) {
+                                await s.setAppLock(on);
+                              }
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

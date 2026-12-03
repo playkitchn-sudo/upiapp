@@ -238,6 +238,13 @@ class AppState extends ChangeNotifier {
   }
 
   /// Balance masked in the header (for scanning in public).
+  /// Fingerprint / face / phone PIN when Pause opens (Afsal, Dec 3).
+  bool get appLock => _s['app_lock'] == '1';
+  Future<void> setAppLock(bool on) async {
+    await _set('app_lock', on ? '1' : null);
+    notifyListeners();
+  }
+
   bool get hideBalance => _s['hide_balance'] == '1';
   Future<void> toggleHideBalance() async {
     await _set('hide_balance', hideBalance ? null : '1');

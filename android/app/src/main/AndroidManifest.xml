@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- READ_SMS, or a harmless placeholder when built with -Ppause.sms=false. -->
     <uses-permission android:name="${smsPermission}"/>
     <!-- Only to show the newest photo on the scanner's gallery sticker. -->

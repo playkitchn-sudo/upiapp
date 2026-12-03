@@ -5,6 +5,7 @@ import 'data/db.dart';
 import 'sms/sms_channel.dart';
 import 'state/app_state.dart';
 import 'theme/tokens.dart';
+import 'ui/lock_screen.dart';
 import 'ui/pay/pay_screen.dart';
 import 'ui/setup/setup_screen.dart';
 import 'ui/shell.dart';
@@ -31,6 +32,13 @@ class _PauseAppState extends State<PauseApp> with WidgetsBindingObserver {
   final _nav = GlobalKey<NavigatorState>();
   bool _syncing = false;
 
+  /// App lock: asked on a fresh start, and again after 5 minutes away
+  /// (never while a payment is out in the UPI app).
+  late bool _locked = s.setupDone && s.appLock;
+  late final bool _lockedAtStart = _locked;
+  late bool _startUnlocked = !_lockedAtStart;
+  DateTime? _awaySince;
+
   AppState get s => widget.state;
 
   @override
@@ -38,7 +46,7 @@ class _PauseAppState extends State<PauseApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await _resolvePending();
+      if (!_locked) await _resolvePending();
       await _syncSms();
     });
   }
@@ -51,7 +59,25 @@ class _PauseAppState extends State<PauseApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _syncSms();
+    if (state == AppLifecycleState.paused) _awaySince ??= DateTime.now();
+    if (state == AppLifecycleState.resumed) {
+      final away = _awaySince;
+      _awaySince = null;
+      if (s.appLock &&
+          s.pending == null &&
+          away != null &&
+          DateTime.now().difference(away) > const Duration(minutes: 5)) {
+        setState(() => _locked = true);
+      }
+      _syncSms();
+    }
+  }
+
+  void _unlocked() {
+    setState(() => _locked = false);
+    if (_lockedAtStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _resolvePending());
+    }
   }
 
   /// A payment handed to the UPI app when Pause was closed before the result
@@ -95,9 +121,26 @@ class _PauseAppState extends State<PauseApp> with WidgetsBindingObserver {
           debugShowCheckedModeBanner: false,
           theme: pzTheme(Brightness.light),
           darkTheme: pzTheme(Brightness.dark),
-          home: s.setupDone
-              ? const Shell(key: ValueKey('shell'))
-              : const SetupScreen(key: ValueKey('setup')),
+          // Locked at start: the Shell (and its coin opening) waits for
+          // the unlock. Locked later: the lock covers whatever is open.
+          home: !s.setupDone
+              ? const SetupScreen(key: ValueKey('setup'))
+              : (_locked && _lockedAtStart && !_startUnlocked)
+              ? LockScreen(
+                  key: const ValueKey('lock'),
+                  onUnlocked: () {
+                    _startUnlocked = true;
+                    _unlocked();
+                  },
+                )
+              : const Shell(key: ValueKey('shell')),
+          builder: (context, child) => Stack(
+            children: [
+              ?child,
+              if (_locked && _startUnlocked)
+                Positioned.fill(child: LockScreen(onUnlocked: _unlocked)),
+            ],
+          ),
         ),
       ),
     );
