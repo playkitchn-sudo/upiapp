@@ -334,6 +334,8 @@ void main() {
     await t.tap(find.descendant(of: card, matching: find.text('Add')));
     await waitFor(t, () => s.fixed.isNotEmpty);
     expect(s.fixed.single.name, 'Rent');
+    // The form closes after the save lands, which is slow on CI machines.
+    await waitFor(t, () => card.evaluate().isEmpty);
     expect(card, findsNothing);
     expect(find.text('Rent'), findsOneWidget);
   });
