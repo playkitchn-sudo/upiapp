@@ -166,6 +166,7 @@ class MainActivity : FlutterActivity() {
             val r = lockResult
             lockResult = null
             r?.success(ok)
+            Unit
         }
         try {
             val b = BiometricPrompt.Builder(this).setTitle("Pause")
@@ -182,8 +183,12 @@ class MainActivity : FlutterActivity() {
                 CancellationSignal(),
                 mainExecutor,
                 object : BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult?) = done(true)
-                    override fun onAuthenticationError(code: Int, msg: CharSequence?) = done(false)
+                    override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult?) {
+                        done(true)
+                    }
+                    override fun onAuthenticationError(code: Int, msg: CharSequence?) {
+                        done(false)
+                    }
                 },
             )
         } catch (e: Exception) {
