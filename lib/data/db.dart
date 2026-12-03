@@ -166,6 +166,12 @@ class Repo {
     conflictAlgorithm: ConflictAlgorithm.replace,
   );
 
+  Future<List<Map<String, Object?>>> accountRows() =>
+      db.query('accounts', orderBy: 'rowid');
+
+  Future<void> deleteAccount(String id) =>
+      db.delete('accounts', where: 'id = ?', whereArgs: [id]);
+
   Future<void> setSetting(String k, String? v) => v == null
       ? db.delete('settings', where: 'k = ?', whereArgs: [k])
       : db.insert('settings', {

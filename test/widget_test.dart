@@ -311,6 +311,36 @@ void main() {
     expect(find.byType(PzDot), findsNothing);
   });
 
+  testWidgets('My accounts: add one, choose it, header shows it', (t) async {
+    final s = await ready(t);
+    await t.pumpWidget(PauseApp(state: s));
+    await settle(t);
+    await t.tap(find.text('My accounts'));
+    await settle(t);
+    await t.tap(find.text('Add / Edit'));
+    await settle(t);
+    final card = find.byKey(const ValueKey('account-add'));
+    Finder field(String hint) => find.descendant(
+      of: card,
+      matching: find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == hint,
+      ),
+    );
+    await t.enterText(field('Bank name'), 'Federal');
+    await t.tap(find.descendant(of: card, matching: find.text('NRE')));
+    await t.enterText(field('Balance'), '50000');
+    await t.pump();
+    await t.tap(find.descendant(of: card, matching: find.text('Add')));
+    await waitFor(t, () => s.accounts.length == 2);
+    await waitFor(t, () => card.evaluate().isEmpty);
+    final nre = s.accounts.last;
+    expect(nre.type, 'NRE');
+    await t.tap(find.byKey(ValueKey('account-${nre.id}')));
+    await waitFor(t, () => s.accountId == nre.id);
+    expect(s.balance, 5000000);
+    expect(find.text('Federal · NRE'), findsOneWidget);
+  });
+
   testWidgets('Fixed: one tap on Add saves the new item', (t) async {
     final s = await ready(t);
     await t.pumpWidget(PauseApp(state: s));

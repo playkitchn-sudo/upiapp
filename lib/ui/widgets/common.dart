@@ -233,6 +233,7 @@ class PzHeader extends StatelessWidget {
                           );
                         },
                       ),
+                    if (hero == null) const _AccountLine(),
                     ?below,
                   ],
                 ),
@@ -241,6 +242,25 @@ class PzHeader extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The chosen bank account, small and faded under the balance.
+class _AccountLine extends StatelessWidget {
+  const _AccountLine();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier;
+    if (s == null) return const SizedBox.shrink();
+    final a = s.account;
+    return Text(
+      a.type == null ? a.name : '${a.name} · ${a.type}',
+      key: const ValueKey('header-account'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: inter(12, c: Colors.white.withValues(alpha: 0.6), ls: 0.3),
     );
   }
 }

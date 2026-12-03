@@ -525,4 +525,28 @@ void main() {
     expect(s.balance, b - 15000);
     expect(s.spentThisMonth, spent + 15000);
   });
+
+  test('Accounts: the chosen one is the balance payments come from', () async {
+    final s = await fresh();
+    final main = s.accountId;
+    final mainBal = s.balance;
+    final nre = await s.addAccount('Federal', 'NRE', 5000000);
+    expect(s.accounts.length, 2);
+    expect(s.accountsTotal, mainBal + 5000000);
+    await s.chooseAccount(nre.id);
+    expect(s.balance, 5000000);
+    expect(s.account.name, 'Federal');
+    await s.recordPayment(draft(s, 100000), success: true);
+    expect(s.balance, 4900000);
+    expect(s.txns.first.accountId, nre.id);
+    expect(s.balanceOf(main), mainBal); // untouched
+    expect(s.canRemoveAccount(nre.id), isFalse);
+    await s.chooseAccount(main);
+    expect(s.balance, mainBal);
+    expect(s.balanceOf(nre.id), 4900000);
+    expect(s.canRemoveAccount(nre.id), isFalse); // has a payment
+    final spare = await s.addAccount('SBI', 'Savings', 0);
+    await s.removeAccount(spare);
+    expect(s.accounts.length, 2);
+  });
 }

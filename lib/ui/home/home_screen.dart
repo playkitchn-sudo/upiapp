@@ -15,6 +15,7 @@ import '../shell.dart';
 import '../widgets/common.dart';
 import '../widgets/icons.dart';
 import 'scanner_window.dart';
+import '../money/accounts_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.scanning});
@@ -159,9 +160,9 @@ class HomeScreen extends StatelessWidget {
               _Action(
                 icon: PzIcons.bank,
                 label: 'My accounts',
-                sub: 'Coming soon',
                 solid: true,
-                onTap: () {},
+                onTap: () =>
+                    Navigator.push(context, pzRoute(const AccountsScreen())),
               ),
               _Action(
                 icon: PzIcons.at,
@@ -273,11 +274,9 @@ class _Action extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.solid = false,
-    this.sub,
   });
   final String icon;
   final String label;
-  final String? sub;
   final VoidCallback onTap;
   final bool solid;
 
@@ -315,7 +314,6 @@ class _Action extends StatelessWidget {
               label,
               style: inter(12, w: FontWeight.w500, c: pz.text),
             ),
-            if (sub != null) Text(sub!, style: inter(10, c: pz.muted)),
           ],
         ),
       ),

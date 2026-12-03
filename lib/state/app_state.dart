@@ -95,6 +95,9 @@ class AppState extends ChangeNotifier {
   late Map<String, String> _s;
   late String accountId;
 
+  /// Every bank account he keeps here; [accountId] is the chosen one.
+  late List<BankAccount> accounts;
+
   Future<void> load() async {
     final snap = await repo.load();
     txns = snap.txns;
@@ -109,6 +112,17 @@ class AppState extends ChangeNotifier {
       await _set('account_id', accountId);
     } else {
       accountId = _s['account_id'] ?? snap.accounts.first['id'] as String;
+    }
+    accounts = [
+      for (final r in await repo.accountRows())
+        BankAccount(
+          id: r['id'] as String,
+          name: r['name'] as String,
+          type: _s['acct_type_${r['id']}'],
+        ),
+    ];
+    if (accounts.isEmpty) {
+      accounts = [BankAccount(id: accountId, name: 'Bank account')];
     }
     await _backfillVpas();
     // Categories added in an update (e.g. Cash) for existing users.
@@ -231,6 +245,94 @@ class AppState extends ChangeNotifier {
   }
 
   String? get accountTail => _s['account_tail'];
+
+  // ---- bank accounts -----------------------------------------------------
+  // The chosen account's balance is the live one ('balance', 'balance_at',
+  // 'account_tail'): every payment, correction and SMS works on it. The
+  // others keep theirs in 'bal_<id>' (and 'balat_'/'tail_') until chosen.
+
+  BankAccount get account => accounts.firstWhere(
+    (a) => a.id == accountId,
+    orElse: () => accounts.first,
+  );
+
+  int balanceOf(String id) =>
+      id == accountId ? balance : int.tryParse(_s['bal_$id'] ?? '') ?? 0;
+
+  int get accountsTotal => accounts.fold(0, (a, x) => a + balanceOf(x.id));
+
+  /// An account can go when it's not the chosen one and has no payments.
+  bool canRemoveAccount(String id) =>
+      id != accountId && txns.every((t) => t.accountId != id);
+
+  Future<BankAccount> addAccount(
+    String name,
+    String? type,
+    int balancePaise,
+  ) async {
+    final a = BankAccount(id: newId(), name: name.trim(), type: type);
+    await repo.putAccount(a.id, a.name, null);
+    await _set('acct_type_${a.id}', type);
+    await _set('bal_${a.id}', '$balancePaise');
+    accounts.add(a);
+    notifyListeners();
+    return a;
+  }
+
+  /// Name, type and balance as he types them (setting up, not a payment).
+  Future<void> updateAccount(
+    BankAccount a, {
+    String? name,
+    String? type,
+    int? balancePaise,
+  }) async {
+    if (name != null && name.trim().isNotEmpty) {
+      a.name = name.trim();
+      await repo.putAccount(a.id, a.name, null);
+    }
+    if (type != null) {
+      a.type = type;
+      await _set('acct_type_${a.id}', type);
+    }
+    if (balancePaise != null && balancePaise != balanceOf(a.id)) {
+      if (a.id == accountId) {
+        await _setBalance(balancePaise);
+      } else {
+        await _set('bal_${a.id}', '$balancePaise');
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> removeAccount(BankAccount a) async {
+    if (!canRemoveAccount(a.id)) return;
+    await repo.deleteAccount(a.id);
+    for (final k in ['acct_type_', 'bal_', 'balat_', 'tail_']) {
+      await _set('$k${a.id}', null);
+    }
+    accounts.removeWhere((x) => x.id == a.id);
+    notifyListeners();
+  }
+
+  /// Makes [id] the account the header shows and payments come from.
+  Future<void> chooseAccount(String id) async {
+    if (id == accountId || accounts.every((a) => a.id != id)) return;
+    final old = accountId;
+    await _set('bal_$old', '$balance');
+    await _set('balat_$old', _s['balance_at']);
+    await _set('tail_$old', _s['account_tail']);
+    await _set('balance', _s['bal_$id'] ?? '0');
+    await _set('balance_at', _s['balat_$id']);
+    await _set('account_tail', _s['tail_$id']);
+    for (final k in ['bal_', 'balat_', 'tail_']) {
+      await _set('$k$id', null);
+    }
+    // A bank SMS check was about the old account.
+    await _set('sms_check', null);
+    await _set('account_id', id);
+    accountId = id;
+    notifyListeners();
+  }
 
   Future<void> _setBalance(int paise, {DateTime? at}) async {
     await _set('balance', '$paise');
@@ -721,7 +823,12 @@ class AppState extends ChangeNotifier {
       synced = m.at;
       final tail = m.accountTail;
       if (tail == null) continue;
-      if (accountTail == null) await _set('account_tail', tail);
+      if (accountTail == null) {
+        // With several accounts, an SMS can't tell whose it is until the
+        // chosen account's digits are known (from its own setup).
+        if (accounts.length > 1) continue;
+        await _set('account_tail', tail);
+      }
       final a = accountTail!;
       if (!(a.endsWith(tail) || tail.endsWith(a))) continue;
       // Bank SMS can't be relied on (Afsal, Nov 30): a lower bank balance
@@ -855,4 +962,15 @@ class AppScope extends InheritedNotifier<AppState> {
       (context.getElementForInheritedWidgetOfExactType<AppScope>()!.widget
               as AppScope)
           .notifier!;
+}
+
+/// One bank account. Its balance lives in [AppState.balanceOf].
+class BankAccount {
+  BankAccount({required this.id, required this.name, this.type});
+  final String id;
+  String name;
+
+  /// Savings, Current, Salary, NRE, NRO; null for the first account until
+  /// he sets it.
+  String? type;
 }
