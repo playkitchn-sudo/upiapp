@@ -396,9 +396,11 @@ class PzPrimaryButton extends StatefulWidget {
     super.key,
     required this.child,
     required this.onPressed,
+    this.onLongPress,
   });
   final Widget child;
   final VoidCallback? onPressed;
+  final VoidCallback? onLongPress;
 
   @override
   State<PzPrimaryButton> createState() => _PzPrimaryButtonState();
@@ -419,6 +421,7 @@ class _PzPrimaryButtonState extends State<PzPrimaryButton> {
         onTapUp: on ? (_) => setState(() => _down = false) : null,
         onTapCancel: () => setState(() => _down = false),
         onTap: widget.onPressed,
+        onLongPress: on ? widget.onLongPress : null,
         child: AnimatedScale(
           scale: _down ? 0.97 : 1,
           duration: const Duration(milliseconds: 150),

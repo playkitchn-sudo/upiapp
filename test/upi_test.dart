@@ -48,7 +48,6 @@ void main() {
     });
     test('small-shop QRs with mc=0000 still count as merchants', () {
       for (final vpa in [
-        'Q274465752@ybl',
         'paytmqr2810050501011abcd@paytm',
         'bharatpe.9876543210@fbpe',
         'shopname@okbizaxis',
@@ -79,10 +78,23 @@ void main() {
         ).goesByHand,
         isTrue,
       );
-      // Static shop QRs still go as scanned; a person's goes by hand.
+      // PhonePe's All in One QRs (mc=0000), signed or not, are declined
+      // after PIN when passed on, so they are paid by hand.
       expect(
         UpiPayRequest.parse(
           'upi://pay?pa=Q274465752@ybl&pn=PhonePeMerchant&mc=0000&mode=02&purpose=00',
+        ).goesByHand,
+        isTrue,
+      );
+      expect(
+        UpiPayRequest.parse(
+          'upi://pay?pa=Q111222333@ybl&pn=Shop&mc=0000&mode=02&purpose=00&sign=AbC123',
+        ).goesByHand,
+        isTrue,
+      );
+      expect(
+        UpiPayRequest.parse(
+          'upi://pay?pa=paytmqr2810050501011abcd@paytm&pn=Shop&mc=0000',
         ).goesByHand,
         isFalse,
       );

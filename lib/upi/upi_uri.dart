@@ -107,6 +107,10 @@ class UpiPayRequest {
   /// can't (UPI apps block those intents). Small-shop QRs from PhonePe,
   /// Paytm, Google Pay and BharatPe carry mc=0000 like a person's, so their
   /// merchant UPI IDs are recognised by shape too.
+  ///
+  /// PhonePe's "All in One" QRs (Q…@ybl, mc=0000), signed or not, reach the
+  /// PIN and are then declined when another app starts them, so they are
+  /// paid by hand like a person (how build 17 paid them, which worked).
   bool get isMerchant =>
       (extra.containsKey('mc') && extra['mc'] != '0000') ||
       _merchantVpa.hasMatch(payeeVpa.toLowerCase());
@@ -116,7 +120,7 @@ class UpiPayRequest {
   bool get goesByHand => !isMerchant || amountLocked;
 
   static final _merchantVpa = RegExp(
-    r'^(q\d{6,}@ybl|paytmqr[\w.-]*@paytm|bharatpe[\w.-]*@\w+|[\w.-]+@okbiz\w+|[\w.-]+@fbpe)$',
+    r'^(paytmqr[\w.-]*@paytm|bharatpe[\w.-]*@\w+|[\w.-]+@okbiz\w+|[\w.-]+@fbpe)$',
   );
 
   /// Parses a scanned QR string. Throws [UpiParseException] with a short,
@@ -245,17 +249,28 @@ class UpiPayRequest {
   /// [withAmount] false leaves the amount out of the link so it is typed in
   /// the UPI app (Afsal, Nov 29); an amount fixed by the QR itself is always
   /// kept.
-  String buildUri({int? amountPaise, String? note, bool withAmount = true}) {
-    if (scanned != null) return scanned!;
-    final amt = this.amountPaise ?? amountPaise;
-    final sendAmount = withAmount || this.amountPaise != null;
-    if (sendAmount && (amt == null || amt <= 0)) {
+  ///
+  /// [rebuild] (test modes only) builds the link from the parsed values even
+  /// for a scanned code, as builds before 15 did; with [keepFixed] false the
+  /// code's own amount is dropped too.
+  String buildUri({
+    int? amountPaise,
+    String? note,
+    bool withAmount = true,
+    bool rebuild = false,
+    bool keepFixed = true,
+  }) {
+    if (scanned != null && !rebuild) return scanned!;
+    final fixed = keepFixed ? this.amountPaise : null;
+    final amt = withAmount ? (fixed ?? amountPaise) : fixed;
+    final sendAmount = amt != null && (withAmount || fixed != null);
+    if (withAmount && (amt == null || amt <= 0)) {
       throw ArgumentError('An amount is required.');
     }
     final values = <String, String>{...extra};
     values['pa'] = payeeVpa;
     if (payeeName != null) values['pn'] = payeeName!;
-    if (sendAmount) values['am'] = paiseToRupeeString(amt!);
+    if (sendAmount) values['am'] = paiseToRupeeString(amt);
     values['cu'] = 'INR';
     final userNote = note?.trim();
     if (isSigned) {
@@ -274,6 +289,30 @@ class UpiPayRequest {
       parts.add('$k=${_encode(v)}');
     }
     return 'upi://pay?${parts.join('&')}';
+  }
+
+  /// Test modes (long-press Pay): the link as it would go out, with its
+  /// amount replaced by [amountPaise] ([withPrice]) or taken out. Signed and
+  /// fixed-amount codes are changed too, on purpose, to see what the UPI app
+  /// does with them.
+  String testUri(int amountPaise, {required bool withPrice}) {
+    final base =
+        scanned ?? buildUri(amountPaise: amountPaise, withAmount: true);
+    final q = base.indexOf('?');
+    final head = q < 0 ? base : base.substring(0, q);
+    final parts = q < 0
+        ? <String>[]
+        : base
+              .substring(q + 1)
+              .split('&')
+              .where((p) => p.isNotEmpty)
+              .where((p) => p.split('=').first.toLowerCase() != 'am')
+              .toList();
+    if (withPrice) parts.add('am=${paiseToRupeeString(amountPaise)}');
+    if (!parts.any((p) => p.split('=').first.toLowerCase() == 'cu')) {
+      parts.add('cu=INR');
+    }
+    return '$head?${parts.join('&')}';
   }
 }
 

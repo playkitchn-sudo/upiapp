@@ -5,9 +5,13 @@ import 'package:uuid/uuid.dart';
 
 import '../data/db.dart';
 import '../data/models.dart';
+import '../upi/upi_response.dart';
 import '../upi/upi_uri.dart';
 import '../logic/stats.dart' as st;
 import '../sms/bank_sms_parser.dart';
+import 'pay_log.dart';
+
+export 'pay_log.dart';
 
 const _uuid = Uuid();
 String newId() => _uuid.v4();
@@ -170,6 +174,47 @@ class AppState extends ChangeNotifier {
   /// Monthly spend limit in paise, or null when none is set.
   int? get budget => int.tryParse(_s['budget'] ?? '');
   bool get smsEnabled => _s['sms_enabled'] == '1';
+
+  // ---- payment log (test modes) ----------------------------------------
+
+  /// Every handoff to a UPI app, newest first, at most 300.
+  List<PayLogEntry> get payLog => PayLogEntry.decode(_s['pay_log']);
+
+  Future<void> logPayment(PayLogEntry e) async {
+    final list = [e, ...payLog];
+    await _set('pay_log', PayLogEntry.encode(list.take(300).toList()));
+  }
+
+  /// Updates the newest entry (outcome and his Yes/No come after the try).
+  Future<void> updateLastLog({String? outcome, String? answer}) async {
+    final list = payLog;
+    if (list.isEmpty) return;
+    if (outcome != null) list.first.outcome = outcome;
+    if (answer != null) list.first.answer = answer;
+    await _set('pay_log', PayLogEntry.encode(list));
+  }
+
+  /// The UPI app's answer for the newest entry.
+  Future<void> logResult(UpiResponse r) async {
+    final list = payLog;
+    if (list.isEmpty) return;
+    final e = list.first;
+    list[0] = PayLogEntry(
+      at: e.at,
+      mode: e.mode,
+      app: e.app,
+      payee: e.payee,
+      kind: e.kind,
+      amountPaise: e.amountPaise,
+      link: e.link,
+      resultCode: r.resultCode,
+      response: r.raw ?? (r.extras.isEmpty ? null : r.extras.toString()),
+      outcome: r.outcome.name,
+    );
+    await _set('pay_log', PayLogEntry.encode(list));
+  }
+
+  Future<void> clearPayLog() => _set('pay_log', null);
 
   /// Package of the UPI app payments open in, or null for the default.
   String? get upiApp => _s['upi_app'];
