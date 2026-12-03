@@ -9,6 +9,7 @@ import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../upi/upi_channel.dart';
 import '../../upi/upi_response.dart';
+import '../../upi/temp_qr.dart';
 import '../../upi/upi_uri.dart';
 import '../widgets/common.dart';
 import 'categorize.dart';
@@ -381,10 +382,15 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     int amount,
   ) async {
     await Clipboard.setData(ClipboardData(text: req.payeeVpa));
+    // A scanned QR is also saved as the newest photo, to pick from the UPI
+    // app's gallery scan; deleted once he's back.
+    final code = req.code;
+    final saved = code != null && await TempQr.save(code);
     final back = _back = Completer<void>();
     try {
       await UpiChannel.open(await preferredUpiApp(s));
     } on UpiLaunchException catch (e) {
+      if (saved) await TempQr.delete();
       await s.updateLastLog(outcome: 'could not open: ${e.message}');
       _back = null;
       await s.setPending(null);
@@ -392,8 +398,12 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
       return;
     }
     await back.future;
-    if (!mounted) return;
+    if (!mounted) {
+      if (saved) await TempQr.delete();
+      return;
+    }
     final yes = await askDidItGoThrough(context, amount, _name);
+    if (saved) await TempQr.delete();
     await s.updateLastLog(outcome: 'opened only', answer: yes ? 'Yes' : 'No');
     if (yes) {
       await s.recordPayment(draft, success: true);
