@@ -198,10 +198,16 @@ void main() {
     );
     await t.tap(find.byKey(const ValueKey('profile')));
     await settle(t);
+    // Closed, it shows only the chosen app; tap to open the list.
     expect(find.text('BHIM'), findsOneWidget);
+    expect(find.text('PhonePe'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('upi-dropdown')));
+    await settle(t);
     await t.tap(find.byKey(const ValueKey('upi-com.phonepe.app')));
     await settle(t);
     expect(s.upiApp, 'com.phonepe.app');
+    expect(find.text('PhonePe'), findsOneWidget);
+    expect(find.text('BHIM'), findsNothing);
   });
 
   testWidgets('a merchant QR still goes to the UPI app as scanned', (t) async {
