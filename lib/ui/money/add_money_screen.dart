@@ -8,19 +8,26 @@ import '../widgets/common.dart';
 import '../widgets/icons.dart';
 import '../widgets/tiles.dart';
 
-/// Add money: Salary / Received / Cash / Repayment / Borrowed. The balance
-/// rolls up. Borrowed adds to what I owe that person.
+/// Add money: Salary / Received / Cash deposit / Repayment / Borrowed. The
+/// balance rolls up. Borrowed adds to what I owe that person.
 class AddMoneyScreen extends StatefulWidget {
-  const AddMoneyScreen({super.key});
+  const AddMoneyScreen({super.key, this.receivedPaise});
+
+  /// Money a bank SMS shows came in: opens as Received with it filled in.
+  final int? receivedPaise;
 
   @override
   State<AddMoneyScreen> createState() => _AddMoneyScreenState();
 }
 
 class _AddMoneyScreenState extends State<AddMoneyScreen> {
-  final _amount = TextEditingController();
+  late final _amount = TextEditingController(
+    text: widget.receivedPaise == null
+        ? ''
+        : fieldFromPaise(widget.receivedPaise!),
+  );
   final _note = TextEditingController();
-  String _src = 'salary';
+  late String _src = widget.receivedPaise == null ? 'salary' : 'received';
   String? _person;
   bool _done = false;
   bool _naming = false;
@@ -99,7 +106,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
     const sources = [
       TileItem(id: 'salary', label: 'Salary', icon: PzIcons.salary),
       TileItem(id: 'received', label: 'Received', icon: PzIcons.received),
-      TileItem(id: 'cash', label: 'Cash', icon: PzIcons.cash),
+      TileItem(id: 'cash', label: 'Cash deposit', icon: PzIcons.cash),
       TileItem(id: 'repay', label: 'Repayment', icon: PzIcons.repay),
       TileItem(id: 'borrow', label: 'Borrowed', icon: PzIcons.borrow),
     ];

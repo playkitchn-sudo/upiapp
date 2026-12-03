@@ -6,17 +6,16 @@ import '../widgets/common.dart';
 import '../pay/categorize.dart';
 import '../widgets/tiles.dart';
 
-/// Correct: type an amount the bank balance moved outside Pause. Spent
-/// (an expense, an investment, money lent or repaid, with the categories
-/// always shown), Cash (withdrawn; counted as spent, category Cash) and
-/// Just fix take it off;
-/// Received adds it. The balance
-/// itself is never typed (Afsal, Dec 1).
+/// Correct: type an amount that left the bank outside Pause. Spent (an
+/// expense, an investment, money lent or repaid, with the categories always
+/// shown), Cash withdrawn (counted as spent, category Cash) and Just fix all
+/// take it off. Money that came in goes through Add money (Afsal, Dec 3).
+/// The balance itself is never typed (Afsal, Dec 1).
 class CorrectScreen extends StatefulWidget {
   const CorrectScreen({super.key, this.initialPaise});
 
-  /// A bank balance to check (from an SMS): a higher one opens as Received
-  /// with the difference filled in.
+  /// A lower bank balance to check: opens as Spent with the difference
+  /// filled in. (A higher one opens Add money instead.)
   final int? initialPaise;
 
   @override
@@ -25,7 +24,7 @@ class CorrectScreen extends StatefulWidget {
 
 class _CorrectScreenState extends State<CorrectScreen> {
   final _amount = TextEditingController();
-  int _mode = 0; // 0 = Spent, 1 = Received, 2 = Cash, 3 = Just fix
+  int _mode = 0; // 0 = Spent, 1 = Cash withdrawn, 2 = Just fix
   Choice _choice = const Choice(categoryId: 'misc');
   bool _done = false;
 
@@ -34,10 +33,7 @@ class _CorrectScreenState extends State<CorrectScreen> {
     super.initState();
     final b = AppScope.read(context).balance;
     final i = widget.initialPaise;
-    if (i != null && i != b) {
-      _mode = i > b ? 1 : 0;
-      _amount.text = fieldFromPaise((i - b).abs());
-    }
+    if (i != null && i < b) _amount.text = fieldFromPaise(b - i);
   }
 
   @override
@@ -51,8 +47,7 @@ class _CorrectScreenState extends State<CorrectScreen> {
     setState(() => _done = true);
     final mode = switch (_mode) {
       0 => CorrectMode.spent,
-      1 => CorrectMode.received,
-      2 => CorrectMode.cash,
+      1 => CorrectMode.cash,
       _ => CorrectMode.justFix,
     };
     await AppScope.read(context).correctBalance(
@@ -72,9 +67,7 @@ class _CorrectScreenState extends State<CorrectScreen> {
     final s = AppScope.of(context);
     final pz = Pz.of(context);
     final amt = paiseFromField(_amount.text);
-    final target = amt == null || amt <= 0
-        ? null
-        : (_mode == 1 ? s.balance + amt : s.balance - amt);
+    final target = amt == null || amt <= 0 ? null : s.balance - amt;
     final ready = !_done && target != null && (_mode != 0 || _choice.complete);
 
     return Scaffold(
@@ -95,7 +88,7 @@ class _CorrectScreenState extends State<CorrectScreen> {
                   ),
                   const SizedBox(height: 12),
                   SlideSegment(
-                    labels: const ['Spent', 'Received', 'Cash', 'Just fix'],
+                    labels: const ['Spent', 'Cash withdrawn', 'Just fix'],
                     index: _mode,
                     onChanged: (i) => setState(() => _mode = i),
                   ),

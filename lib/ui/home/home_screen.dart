@@ -26,6 +26,14 @@ class HomeScreen extends StatelessWidget {
     final s = AppScope.read(context);
     final v = s.smsCheck;
     if (v != null) s.clearSmsCheck();
+    // More money in the bank than Pause knows: that's money in, so Add
+    // money (Received) opens with the difference filled in.
+    if (v != null && v > s.balance) {
+      return Navigator.push(
+        context,
+        pzRoute(AddMoneyScreen(receivedPaise: v - s.balance)),
+      );
+    }
     return Navigator.push(context, pzRoute(CorrectScreen(initialPaise: v)));
   }
 
