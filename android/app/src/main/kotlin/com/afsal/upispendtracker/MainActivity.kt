@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.content.ContentUris
+import android.content.ContentValues
+import android.os.Environment
 import android.graphics.Bitmap
 import android.provider.ContactsContract
 import android.provider.MediaStore
@@ -42,6 +44,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A QR copy left from a payment Pause never came back to.
+        if (savedInstanceState == null) deleteTempQr()
         // No screenshots, screen recording or recent-apps thumbnail of balances.
         // Off for now so Afsal can take screenshots while testing (Nov 29).
         if (blockScreenshots) {
@@ -80,6 +84,16 @@ class MainActivity : FlutterActivity() {
                                 }
                             }
                         }
+                    }
+                    // A copy of a scanned QR as the newest photo, for the UPI
+                    // app's gallery scan; deleted when he's back in Pause.
+                    "saveTempQr" -> {
+                        val png = call.argument<ByteArray>("png")
+                        result.success(png != null && saveTempQr(png))
+                    }
+                    "deleteTempQr" -> {
+                        deleteTempQr()
+                        result.success(null)
                     }
                     else -> result.notImplemented()
                 }
@@ -198,6 +212,45 @@ class MainActivity : FlutterActivity() {
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
         return out.toByteArray()
+    }
+
+    /** Saves [png] to Pictures/Pause (Android 10+, no permission needed for own files). */
+    private fun saveTempQr(png: ByteArray): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        deleteTempQr()
+        return try {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "pause-qr-${System.currentTimeMillis()}.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Pause")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+            getSharedPreferences("pause_device", MODE_PRIVATE).edit().putString("temp_qr", uri.toString()).apply()
+            contentResolver.openOutputStream(uri)?.use { it.write(png) } ?: run {
+                deleteTempQr()
+                return false
+            }
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            contentResolver.update(uri, values, null, null)
+            true
+        } catch (e: Exception) {
+            deleteTempQr()
+            false
+        }
+    }
+
+    /** Deletes the saved QR copy, if one is left. */
+    private fun deleteTempQr() {
+        val prefs = getSharedPreferences("pause_device", MODE_PRIVATE)
+        val saved = prefs.getString("temp_qr", null) ?: return
+        try {
+            contentResolver.delete(Uri.parse(saved), null, null)
+        } catch (e: Exception) {
+            // Already gone, or no longer ours (e.g. after a reinstall).
+        }
+        prefs.edit().remove("temp_qr").apply()
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {

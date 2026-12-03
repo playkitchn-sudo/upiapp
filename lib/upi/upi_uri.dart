@@ -84,11 +84,16 @@ class UpiPayRequest {
     this.amountPaise,
     this.note,
     this.scanned,
+    this.code,
     Map<String, String>? extra,
   }) : extra = Map.unmodifiable(extra ?? const {});
 
   /// The scanned `upi://pay` code, passed on unchanged.
   final String? scanned;
+
+  /// The scanned text as read (a upi:// link or a Bharat QR), for saving a
+  /// copy of the QR; null for a typed UPI ID.
+  final String? code;
 
   final String payeeVpa;
   final String? payeeName;
@@ -179,6 +184,7 @@ class UpiPayRequest {
       note: (tn == null || tn.trim().isEmpty) ? null : tn.trim(),
       extra: seen,
       scanned: text,
+      code: text,
     );
   }
 
@@ -231,6 +237,7 @@ class UpiPayRequest {
       payeeName: cleanPayeeName(top['59']),
       amountPaise: amount,
       extra: extra,
+      code: text,
     );
   }
 
