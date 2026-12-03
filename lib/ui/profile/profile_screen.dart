@@ -76,7 +76,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   padding: EdgeInsets.only(left: 4, bottom: 8),
                 ),
                 PzCard(
-                  child: UpiAppList(
+                  child: UpiAppDropdown(
                     apps: apps,
                     selected: _current,
                     onPick: (pkg) async {
@@ -90,6 +90,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Profile's UPI app picker: shows only the chosen app; tap it to open the
+/// list, pick one and it closes again (Afsal, Dec 3).
+class UpiAppDropdown extends StatefulWidget {
+  const UpiAppDropdown({
+    super.key,
+    required this.apps,
+    required this.selected,
+    required this.onPick,
+  });
+  final List<UpiApp>? apps;
+  final String? selected;
+  final ValueChanged<String> onPick;
+
+  @override
+  State<UpiAppDropdown> createState() => _UpiAppDropdownState();
+}
+
+class _UpiAppDropdownState extends State<UpiAppDropdown> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final pz = Pz.of(context);
+    final list = widget.apps;
+    if (list == null) return const SizedBox(height: 56);
+    final chosen = list.where((a) => a.package == widget.selected).firstOrNull;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      alignment: Alignment.topCenter,
+      child: _open
+          ? UpiAppList(
+              apps: list,
+              selected: widget.selected,
+              onPick: (pkg) {
+                setState(() => _open = false);
+                widget.onPick(pkg);
+              },
+            )
+          : InkWell(
+              key: const ValueKey('upi-dropdown'),
+              onTap: () => setState(() => _open = true),
+              child: Container(
+                height: 56,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        chosen?.name ?? '',
+                        style: inter(15, w: FontWeight.w600, c: pz.text),
+                      ),
+                    ),
+                    PzIcon(PzIcons.chevronDown, size: 18, color: pz.muted),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

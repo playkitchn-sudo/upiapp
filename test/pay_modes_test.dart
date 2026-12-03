@@ -19,17 +19,8 @@ void main() {
     );
   });
 
-  test('Pause-built links, with and without price', () {
+  test('normal mode sends the scanned code as is', () {
     final r = UpiPayRequest.parse(signed);
-    final withPrice = r.buildUri(amountPaise: 25000, rebuild: true);
-    expect(withPrice, startsWith('upi://pay?'));
-    expect(withPrice, contains('am=250.00'));
-    expect(withPrice, contains('pa=Q111222333@ybl'));
-    final without = UpiPayRequest.parse(
-      'upi://pay?pa=shop.1@okaxis&pn=Ravi&mc=5411&am=49.50',
-    ).buildUri(withAmount: false, rebuild: true, keepFixed: false);
-    expect(without, isNot(contains('am=')));
-    // Normal mode is unchanged: the scanned code goes as is.
     expect(r.buildUri(amountPaise: 25000, withAmount: false), signed);
   });
 

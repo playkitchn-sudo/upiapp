@@ -245,51 +245,6 @@ class _ScannerWindowState extends State<ScannerWindow>
                           ),
                         ),
                         Positioned(
-                          left: 14,
-                          bottom: 14,
-                          child: AnimatedOpacity(
-                            opacity: _found ? 0 : 1,
-                            duration: const Duration(milliseconds: 200),
-                            child: Semantics(
-                              button: true,
-                              label: 'Photos',
-                              child: GestureDetector(
-                                key: const ValueKey('scan-gallery'),
-                                onTap: _fromGallery,
-                                child: Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.8,
-                                      ),
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  clipBehavior: Clip.antiAlias,
-                                  child: _thumb == null
-                                      ? const PzIcon(
-                                          PzIcons.gallery,
-                                          size: 20,
-                                          color: Colors.white,
-                                        )
-                                      : Image.memory(
-                                          _thumb!,
-                                          width: 44,
-                                          height: 44,
-                                          fit: BoxFit.cover,
-                                          gaplessPlayback: true,
-                                        ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
                           top: 12,
                           left: 0,
                           right: 0,
@@ -313,6 +268,45 @@ class _ScannerWindowState extends State<ScannerWindow>
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  // Gallery sticker sits just below the camera window so it
+                  // doesn't cover the view (Afsal, Dec 3).
+                  const SizedBox(height: 14),
+                  AnimatedOpacity(
+                    opacity: _found ? 0 : 1,
+                    duration: const Duration(milliseconds: 200),
+                    child: Semantics(
+                      button: true,
+                      label: 'Photos',
+                      child: GestureDetector(
+                        key: const ValueKey('scan-gallery'),
+                        onTap: _fromGallery,
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: pz.card,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: pz.line, width: 1.5),
+                          ),
+                          alignment: Alignment.center,
+                          clipBehavior: Clip.antiAlias,
+                          child: _thumb == null
+                              ? PzIcon(
+                                  PzIcons.gallery,
+                                  size: 20,
+                                  color: pz.text,
+                                )
+                              : Image.memory(
+                                  _thumb!,
+                                  width: 44,
+                                  height: 44,
+                                  fit: BoxFit.cover,
+                                  gaplessPlayback: true,
+                                ),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),

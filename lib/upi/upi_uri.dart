@@ -249,19 +249,9 @@ class UpiPayRequest {
   /// [withAmount] false leaves the amount out of the link so it is typed in
   /// the UPI app (Afsal, Nov 29); an amount fixed by the QR itself is always
   /// kept.
-  ///
-  /// [rebuild] (test modes only) builds the link from the parsed values even
-  /// for a scanned code, as builds before 15 did; with [keepFixed] false the
-  /// code's own amount is dropped too.
-  String buildUri({
-    int? amountPaise,
-    String? note,
-    bool withAmount = true,
-    bool rebuild = false,
-    bool keepFixed = true,
-  }) {
-    if (scanned != null && !rebuild) return scanned!;
-    final fixed = keepFixed ? this.amountPaise : null;
+  String buildUri({int? amountPaise, String? note, bool withAmount = true}) {
+    if (scanned != null) return scanned!;
+    final fixed = this.amountPaise;
     final amt = withAmount ? (fixed ?? amountPaise) : fixed;
     final sendAmount = amt != null && (withAmount || fixed != null);
     if (withAmount && (amt == null || amt <= 0)) {

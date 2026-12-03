@@ -255,17 +255,6 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
             req.buildUri(amountPaise: amount, note: note, withAmount: false),
       PayMode.withPrice => req.testUri(amount, withPrice: true),
       PayMode.withoutPrice => req.testUri(amount, withPrice: false),
-      PayMode.rebuiltWithPrice => req.buildUri(
-        amountPaise: amount,
-        note: note,
-        rebuild: true,
-      ),
-      PayMode.rebuiltWithoutPrice => req.buildUri(
-        note: note,
-        withAmount: false,
-        rebuild: true,
-        keepFixed: false,
-      ),
       PayMode.openApp => null,
     };
     final draft = PayDraft(
@@ -632,8 +621,6 @@ enum PayMode {
   asScanned('Link as scanned'),
   withPrice('Link with price'),
   withoutPrice('Link without price'),
-  rebuiltWithPrice('Pause link with price'),
-  rebuiltWithoutPrice('Pause link without price'),
   openApp('Open UPI app');
 
   const PayMode(this.label);
