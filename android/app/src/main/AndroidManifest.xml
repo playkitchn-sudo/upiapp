@@ -1,6 +1,12 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <!-- Pause works offline. The scanner library adds these for usage
+         reports; removed so an SMS-reading app can't reach the internet
+         (Play Protect, Afsal Dec 4). -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
     <!-- READ_SMS, or a harmless placeholder when built with -Ppause.sms=false. -->
     <uses-permission android:name="${smsPermission}"/>
     <!-- Only to show the newest photo on the scanner's gallery sticker. -->
