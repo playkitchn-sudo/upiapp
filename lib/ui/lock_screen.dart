@@ -25,7 +25,8 @@ class _LockScreenState extends State<LockScreen> {
   Future<void> _ask() async {
     if (_asking) return;
     _asking = true;
-    final ok = await AppLock.unlock();
+    // Screen lock removed from the phone since: nothing to ask, let him in.
+    final ok = !await AppLock.available() || await AppLock.unlock();
     _asking = false;
     if (ok && mounted) widget.onUnlocked();
   }

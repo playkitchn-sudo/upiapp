@@ -5,6 +5,7 @@ import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../upi/upi_channel.dart';
 import '../pay/pay_screen.dart';
+import 'backup_flow.dart';
 import '../widgets/common.dart';
 import '../widgets/icons.dart';
 
@@ -44,6 +45,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _lockOk = lockOk;
     });
   }
+
+  Widget _row(
+    Pz pz,
+    String label,
+    Key key, {
+    Widget? trailing,
+    required VoidCallback onTap,
+  }) => InkWell(
+    key: key,
+    onTap: onTap,
+    child: SizedBox(
+      height: 56,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: inter(15, w: FontWeight.w600, c: pz.text),
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +116,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       await s.setUpiApp(pkg);
                       setState(() => _current = pkg);
                     },
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const PzLabel(
+                  'Backup',
+                  padding: EdgeInsets.only(left: 4, bottom: 8),
+                ),
+                PzCard(
+                  child: Column(
+                    children: [
+                      _row(
+                        pz,
+                        'Backup',
+                        const ValueKey('backup'),
+                        trailing: s.lastBackup == null
+                            ? null
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  PzIcon(
+                                    PzIcons.check,
+                                    size: 16,
+                                    color: pz.goldText,
+                                    stroke: 2.2,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    dayLabel(s.lastBackup!, s.now),
+                                    style: inter(14, c: pz.muted),
+                                  ),
+                                ],
+                              ),
+                        onTap: () => runBackup(context, s),
+                      ),
+                      Divider(height: 1, thickness: 1, color: pz.line),
+                      _row(
+                        pz,
+                        'Restore',
+                        const ValueKey('restore'),
+                        onTap: () async {
+                          if (await runRestore(context, s) && context.mounted) {
+                            Navigator.of(context).popUntil((r) => r.isFirst);
+                          }
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 if (_lockOk) ...[

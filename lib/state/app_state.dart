@@ -125,6 +125,9 @@ class AppState extends ChangeNotifier {
       accounts = [BankAccount(id: accountId, name: 'Bank account')];
     }
     await _backfillVpas();
+    if (_s['backup_since'] == null) {
+      await _set('backup_since', '${now.millisecondsSinceEpoch}');
+    }
     // Categories added in an update (e.g. Cash) for existing users.
     for (final c in kDefaultCategories) {
       if (categories.every((x) => x.id != c.id)) {
@@ -238,6 +241,29 @@ class AppState extends ChangeNotifier {
   }
 
   /// Balance masked in the header (for scanning in public).
+  /// When the last backup file was saved, if ever.
+  DateTime? get lastBackup {
+    final v = int.tryParse(_s['last_backup'] ?? '');
+    return v == null ? null : DateTime.fromMillisecondsSinceEpoch(v);
+  }
+
+  Future<void> markBackedUp() async {
+    await _set('last_backup', '${now.millisecondsSinceEpoch}');
+    notifyListeners();
+  }
+
+  /// Home shows a small reminder after 7 days without a backup (counted
+  /// from setup, or from this update for existing users).
+  bool get backupDue {
+    if (!setupDone) return false;
+    final since =
+        lastBackup ??
+        DateTime.fromMillisecondsSinceEpoch(
+          int.tryParse(_s['backup_since'] ?? '') ?? now.millisecondsSinceEpoch,
+        );
+    return now.difference(since) > const Duration(days: 7);
+  }
+
   /// Fingerprint / face / phone PIN when Pause opens (Afsal, Dec 3).
   bool get appLock => _s['app_lock'] == '1';
   Future<void> setAppLock(bool on) async {

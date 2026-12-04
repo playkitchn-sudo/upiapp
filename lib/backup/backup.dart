@@ -91,25 +91,50 @@ class Backup {
     };
   }
 
-  /// Writes an encrypted backup where the user picks. False when cancelled.
+  /// Writes an encrypted backup through Android's "Save to" screen.
+  /// False when cancelled.
   static Future<bool> export(Repo repo, String password, DateTime now) async {
     final bytes = await seal(await repo.dump(), password);
-    final d =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final uri = await FilePicker.saveFile(
-      fileName: 'pause-$d.pausebackup',
-      bytes: bytes,
-    );
-    return uri != null;
+    const m = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final d = '${now.day.toString().padLeft(2, '0')}-${m[now.month - 1]}';
+    return save('pause-backup-$d.pause', bytes);
   }
 
-  /// Reads a backup the user picks and replaces the database with it.
-  /// False when cancelled.
-  static Future<bool> import(Repo repo, String password) async {
+  /// Android's "Save to" screen; tests swap these two out.
+  static Future<bool> Function(String name, Uint8List bytes) save = (
+    name,
+    bytes,
+  ) async => await FilePicker.saveFile(fileName: name, bytes: bytes) != null;
+  static Future<List<int>?> Function() pickBytes = () async {
     final f = await FilePicker.pickFile();
-    if (f == null) return false;
-    final data = await open(await f.readAsBytes(), password);
-    await repo.restore(data);
+    return f == null ? null : await f.readAsBytes();
+  };
+
+  /// The bytes of a file the user picks, or null when cancelled.
+  static Future<List<int>?> pick() => pickBytes();
+
+  /// True when [bytes] start like a Pause backup (checked before asking
+  /// for the password).
+  static bool looksLikeBackup(List<int> bytes) {
+    if (bytes.length < _magic.length + _saltLen + _nonceLen + _macLen) {
+      return false;
+    }
+    for (var i = 0; i < _magic.length; i++) {
+      if (bytes[i] != _magic[i]) return false;
+    }
     return true;
   }
 }

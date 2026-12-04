@@ -15,6 +15,7 @@ import '../shell.dart';
 import '../widgets/common.dart';
 import '../widgets/icons.dart';
 import 'scanner_window.dart';
+import '../profile/backup_flow.dart';
 import '../money/accounts_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -183,6 +184,35 @@ class HomeScreen extends StatelessWidget {
             ],
           ),
         ),
+        // No backup for 7 days: one small row (Afsal, Dec 4).
+        if (s.backupDue) ...[
+          const SizedBox(height: 12),
+          PzCard(
+            child: InkWell(
+              key: const ValueKey('backup-due'),
+              onTap: () => runBackup(context, s),
+              child: SizedBox(
+                height: 48,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      const PzDot(),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Backup due',
+                          style: inter(14, w: FontWeight.w600, c: pz.text),
+                        ),
+                      ),
+                      PzIcon(PzIcons.chevronRight, size: 16, color: pz.muted),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         const PzLabel(
           'Your money',

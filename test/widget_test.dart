@@ -66,6 +66,8 @@ void main() {
       await t.pumpWidget(PauseApp(state: s));
       await settle(t);
 
+      await t.tap(find.text('Start fresh'));
+      await settle(t);
       await t.enterText(find.byType(TextField), 'Afsal');
       await t.pump();
       expect(find.text('Hi, Afsal'), findsOneWidget);

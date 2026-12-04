@@ -290,4 +290,6 @@ const _deviceOnlySettings = {
   'sms_synced_to',
   'sms_matched',
   'sms_check',
+  // A phone without a screen lock could never open a restored lock.
+  'app_lock',
 };

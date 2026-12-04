@@ -6,6 +6,7 @@ import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../money/fixed_screen.dart';
 import '../../upi/upi_channel.dart';
+import '../profile/backup_flow.dart';
 import '../profile/profile_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/icons.dart';
@@ -21,6 +22,9 @@ class SetupScreen extends StatefulWidget {
 
 class _SetupScreenState extends State<SetupScreen> {
   int _step = 0;
+
+  /// First open: Start fresh or Restore backup (Afsal, Dec 4).
+  bool _fresh = false;
   final _name = TextEditingController();
   final _balance = TextEditingController();
   final _budget = TextEditingController();
@@ -324,19 +328,50 @@ class _SetupScreenState extends State<SetupScreen> {
                       style: fraunces(30, w: FontWeight.w500, c: pz.goldText),
                     )
                   : null,
-              below: dots,
+              below: _fresh ? dots : null,
             ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
-                    child: KeyedSubtree(key: ValueKey(_step), child: body),
-                  ),
-                  const SizedBox(height: 20),
-                  PzPrimaryButton(onPressed: action, child: Text(label)),
-                ],
+                children: !_fresh
+                    ? [
+                        const SizedBox(height: 8),
+                        PzPrimaryButton(
+                          key: const ValueKey('start-fresh'),
+                          onPressed: () => setState(() => _fresh = true),
+                          child: const Text('Start fresh'),
+                        ),
+                        const SizedBox(height: 8),
+                        Center(
+                          child: TextButton(
+                            key: const ValueKey('start-restore'),
+                            onPressed: () => runRestore(
+                              context,
+                              AppScope.read(context),
+                              confirm: false,
+                            ),
+                            child: Text(
+                              'Restore backup',
+                              style: inter(
+                                15,
+                                w: FontWeight.w600,
+                                c: pz.accentInk,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ]
+                    : [
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 300),
+                          child: KeyedSubtree(
+                            key: ValueKey(_step),
+                            child: body,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        PzPrimaryButton(onPressed: action, child: Text(label)),
+                      ],
               ),
             ),
           ],
