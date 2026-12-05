@@ -103,6 +103,24 @@ void main() {
         isTrue,
       );
     });
+    test('every Bharat QR is paid by hand, fixed amount or not', () {
+      // Made-up static Bharat QR (no tag 54), CRC computed below.
+      var body =
+          '000201010211'
+          '26370010A00000052401191234567890@hdfcbank'
+          '5204752353033565802IN5909TEST PARK6005KOCHI'
+          '6304';
+      body += crc16ForTest(body);
+      final r = UpiPayRequest.parse(body);
+      expect(r.amountLocked, isFalse);
+      expect(r.isBharatQr, isTrue);
+      expect(r.goesByHand, isTrue);
+      expect(
+        UpiPayRequest.parse('upi://pay?pa=x.bqr@kotak&pn=Shop&mc=&tr=A1')
+            .goesByHand,
+        isFalse,
+      );
+    });
     test('rejects non-UPI codes', () {
       expect(
         () => UpiPayRequest.parse('https://example.com'),
@@ -353,4 +371,16 @@ void main() {
       );
     });
   });
+}
+
+String crc16ForTest(String data) {
+  var crc = 0xFFFF;
+  for (final b in data.codeUnits) {
+    crc ^= b << 8;
+    for (var i = 0; i < 8; i++) {
+      crc = (crc & 0x8000) != 0 ? ((crc << 1) ^ 0x1021) : (crc << 1);
+      crc &= 0xFFFF;
+    }
+  }
+  return crc.toRadixString(16).toUpperCase().padLeft(4, '0');
 }

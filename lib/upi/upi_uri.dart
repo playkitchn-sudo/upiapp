@@ -120,9 +120,13 @@ class UpiPayRequest {
       (extra.containsKey('mc') && extra['mc'] != '0000') ||
       _merchantVpa.hasMatch(payeeVpa.toLowerCase());
 
-  /// Paid by hand in the UPI app (UPI ID copied, no link): a person, or a
-  /// dynamic QR whose amount is fixed by the code.
-  bool get goesByHand => !isMerchant || amountLocked;
+  /// A Bharat QR / EMV code ("000201..."): scanned, but not a upi:// link.
+  bool get isBharatQr => scanned == null && code != null;
+
+  /// Paid by hand in the UPI app (UPI ID copied, no link): a person, a
+  /// dynamic QR whose amount is fixed by the code, or any Bharat QR (a link
+  /// built from one is refused, U29_ZE; Afsal, Dec 5).
+  bool get goesByHand => !isMerchant || amountLocked || isBharatQr;
 
   static final _merchantVpa = RegExp(
     r'^(paytmqr[\w.-]*@paytm|bharatpe[\w.-]*@\w+|[\w.-]+@okbiz\w+|[\w.-]+@fbpe)$',
